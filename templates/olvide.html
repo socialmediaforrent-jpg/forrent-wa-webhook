@@ -1,0 +1,24 @@
+{% set titulo = 'Olvidé mi contraseña' %}{% include '_login_head.html' %}
+{% from '_icons.html' import icon %}
+    <h1 class="page">¿Olvidaste tu contraseña?</h1>
+    <p class="lead">Escribe tu usuario o tu correo. Te enviaremos un enlace para crear una contraseña nueva.</p>
+    {% if error %}
+    <div class="alert err" role="alert">{{ error }}</div>
+    {% endif %}
+    {% if aviso %}
+    <div class="alert ok" role="status">{{ aviso }}</div>
+    {% endif %}
+    <form class="login-form" method="post" action="/olvide-contrasena" autocomplete="on">
+      <label>Usuario o correo
+        <span class="login-input">
+          <span class="login-ico" aria-hidden="true">{{ icon('user') }}</span>
+          <input type="text" name="usuario" value="{{ usuario }}" required autofocus autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="username" maxlength="120">
+        </span>
+      </label>
+      <button type="submit">Enviar enlace</button>
+    </form>
+    <p class="login-back"><a href="/login">Volver a iniciar sesión</a></p>
+  </div>
+</main>
+</body>
+</html>

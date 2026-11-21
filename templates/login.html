@@ -20,6 +20,9 @@
     </a>
     <h1 class="page">¡Bienvenido a For Rent Online!</h1>
     <p class="lead">Gestiona tus inmuebles, clientes, operaciones y comisiones en un solo lugar.</p>
+    {% if aviso %}
+    <div class="alert ok" role="status">{{ aviso }}</div>
+    {% endif %}
     {% if error %}
     <div class="alert err" role="alert">{{ error }}</div>
     {% endif %}
@@ -38,6 +41,7 @@
           <button type="button" class="login-ojo" data-ojo aria-label="Mostrar contraseña">{{ icon('eye') }}{{ icon('eye-off') }}</button>
         </span>
       </label>
+      <p class="login-olvide"><a href="/olvide-contrasena">¿Olvidaste tu contraseña?</a></p>
       <label class="login-recordar"><input type="checkbox" id="recordar-usuario"> Recordar mi usuario</label>
       <button type="submit">Iniciar sesión</button>
     </form>

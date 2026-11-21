@@ -8,6 +8,8 @@ y los expone, con llave Bearer, a los scripts de la caja (`scripts/cloudapi/wa_i
 - `POST /webhook` — eventos; valida `X-Hub-Signature-256` con `META_APP_SECRET` (si falta, acepta y registra un aviso)
 - `GET /api/events?since_id=N`, `POST /api/outbound`, `GET /api/last_inbound?wa_id=` — requieren `Authorization: Bearer <WA_READ_KEY>`
 - `GET /`, `GET /portal`, `GET /panel`, `GET /panel/data`, `GET /inventario` — portal For Rent (sesión en /login; `PANEL_PASSWORD_SHA256` para jose, `PORTAL_ASESORES_SHA256` para asesores)
+- `GET|POST /olvide-contrasena`, `GET|POST /restablecer`, `GET|POST /cambiar-contrasena` — restablecer o cambiar contraseña. Una contraseña nueva se guarda hasheada en `portal_credentials` y pasa a tener prioridad sobre las variables de entorno, que no se modifican. El enlace de «Olvidé» vence en 1 hora; el de invitación en 48 horas; ambos de un solo uso (solo se guarda el hash). Al guardar, vuelve a `/login`.
+- `POST /admin/invitar` — admin: «Enviar invitación» desde Perfiles (correo «For Rent Online · Crea tu contraseña»). `PUBLIC_BASE_URL` (opcional) fija el dominio del enlace.
 
 Secretos: solo por variables de entorno en Render (`WA_VERIFY_TOKEN` o `WA_VERIFY_TOKEN_SHA256`,
 `WA_READ_KEY` o `WA_READ_KEY_SHA256`, `META_APP_SECRET`, `PANEL_PASSWORD_SHA256`,

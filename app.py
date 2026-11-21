@@ -12,6 +12,9 @@ Endpoints
   GET  /terminos                     -> términos de servicio breves (pública, sin login)
   GET  /login                        -> inicio de sesión (cookie de sesión firmada)
   POST /login, GET|POST /logout      -> entrar / cerrar sesión
+  GET|POST /olvide-contrasena        -> pedir enlace de restablecimiento (respuesta genérica)
+  GET|POST /restablecer              -> nueva contraseña con token de un solo uso
+  GET|POST /cambiar-contrasena       -> cambiar contraseña (sesión; pide la actual)
   GET  / y /portal                   -> portal For Rent (sesión; redirige a /login)
   GET  /panel                        -> bandeja de entrada (sesión; José ve todas, asesores solo las suyas, solo lectura)
   GET  /panel/data                   -> JSON de la bandeja (para auto-actualizar)
@@ -53,6 +56,7 @@ from urllib.parse import parse_qs, quote, urlparse
 from flask import Flask, Response, abort, g, jsonify, make_response, redirect, render_template, request, send_file, session
 
 import notif
+import passwords
 import portal_lib
 import mensajes
 import portales
@@ -256,6 +260,10 @@ def init_db():
         id {SERIAL}, ts TEXT NOT NULL, admin_slug TEXT NOT NULL,
         view_as TEXT, method TEXT NOT NULL, path TEXT NOT NULL, action TEXT NOT NULL)""")
     q("CREATE INDEX IF NOT EXISTS ver_como_audit_ts ON ver_como_audit (ts)")
+    try:
+        passwords.init(q, SERIAL)  # Credenciales en BD y tokens de restablecimiento (aditivas)
+    except Exception:
+        log.exception('passwords.init')
     try:
         portales.init(q, IS_PG)  # Mercadeo: crm_portal_links (aditiva)
     except Exception:
@@ -776,14 +784,23 @@ def _safe_next(val):
     if not val.startswith('/') or val.startswith('//') or '\\' in val:
         return '/portal'
     path = val.split('?', 1)[0]
-    if path.startswith(('/login', '/logout', '/webhook', '/api/', '/static/', '/health')):
+    if path.startswith(('/login', '/logout', '/webhook', '/api/', '/static/', '/health',
+                        '/olvide-contrasena', '/restablecer')):
         return '/portal'
     return val
 
 
 def _real_user():
     """Usuario autenticado de verdad (el admin), sin aplicar «ver como»."""
-    return portal_lib.user_by_username(session.get('uid'))
+    uid = session.get('uid')
+    user = portal_lib.user_by_username(uid)
+    if not user:
+        return None
+    # Si restableció o cambió la contraseña, las demás sesiones dejan de valer.
+    if session.get('pwd_rev', 0) != portal_lib.pwd_rev(uid):
+        session.clear()
+        return None
+    return user
 
 
 def _view_as_slug():
@@ -871,7 +888,7 @@ def require_login(fn):
 
 # Inventario solo abre Inmuebles (lista y ficha), ambas GET de solo lectura.
 INVENTARIO_ENDPOINTS = {'portal', 'inventario', 'inventario_ver', 'carga_cola', 'carga_revisar', 'carga_decidir', 'carga_foto',
-                        'carga_kit', 'carga_agentiz'}
+                        'carga_kit', 'carga_agentiz', 'cambiar_contrasena'}
 # Quién ve el encargado (captador) y los portales en Inmuebles.
 ROLES_VER_ENCARGADO = ('admin', 'mercadeo', 'inventario')
 
@@ -880,7 +897,7 @@ MERCADEO_ENDPOINTS = {'portal', 'mercadeo', 'mercadeo_forrent', 'mercadeo_link',
                       'mercadeo_marketplace', 'mercadeo_redes', 'mercadeo_planificador',
                       'inventario', 'inventario_ver',
                       'planif_nuevo', 'planif_editar', 'planif_guardar', 'planif_duplicar', 'planif_borrar',
-                      'planif_media'}
+                      'planif_media', 'cambiar_contrasena'}
 ROLES_MERCADEO = ('admin', 'mercadeo')
 
 
@@ -3207,10 +3224,15 @@ def login():
                 session.clear()
                 session.permanent = True
                 session['uid'] = found['user']
+                session['pwd_rev'] = portal_lib.pwd_rev(found['user'])
                 log.info('login ok user=%s', found['user'])
                 return redirect(next_url)
+    aviso = ''
+    if request.method == 'GET':
+        aviso = {'1': 'Tu contraseña se actualizó. Ya puedes iniciar sesión.',
+                 'creada': 'Tu contraseña quedó creada. Ya puedes iniciar sesión.'}.get(request.args.get('clave') or '', '')
     return _panel_headers(make_response(render_template(
-        'login.html', error=error, usuario=usuario, next_url=next_url if next_url != '/portal' else ''), status))
+        'login.html', error=error, aviso=aviso, usuario=usuario, next_url=next_url if next_url != '/portal' else ''), status))
 
 
 @app.route('/logout', methods=['GET', 'POST'])
@@ -3276,6 +3298,156 @@ def volver_a_mi_cuenta():
         _ver_como_audit('volver', view_as=visto)
     g.view_as = None
     return redirect('/portal')
+
+
+def _email_reset_de(slug):
+    """Correo para restablecer: perfil vivo, luego config / variables ya existentes."""
+    slug = (slug or '').strip().lower()
+    return passwords.email_de(q, slug, _email_de(slug) if slug else '')
+
+
+def _buscar_usuario_reset(ident):
+    """Localiza un usuario por usuario o correo. None si no existe. No revela el resultado al cliente."""
+    ident = (ident or '').strip().lower()
+    if not ident or len(ident) > 120:
+        return None
+    if '@' in ident:
+        candidatos = ['jose', 'mercadeo', 'inventario'] + [a['user'] for a in portal_lib.asesores_meta()]
+        for slug in candidatos:
+            email = _email_reset_de(slug)
+            if email and passwords.emails_iguales(email, ident):
+                return portal_lib.perfil_conocido(slug)
+        return None
+    slug = portal_lib.slug_de_login(ident)
+    return portal_lib.perfil_conocido(slug) if slug else None
+
+
+def _usuario_de_entrada(slug):
+    """Lo que la persona escribe en «Usuario» (el admin entra con PANEL_USERNAME)."""
+    return portal_lib.panel_username() if slug == portal_lib.ADMIN_SLUG else slug
+
+
+# Hosts que pueden aparecer en un enlace de restablecer (nunca el Host que mande el cliente sin validar).
+_HOSTS_ENLACE = {'online.grupoinmobiliarioforrent.com', 'estatus.grupoinmobiliarioforrent.com'}
+
+
+def _origen_reset():
+    origin = passwords.origen_publico_explicito()
+    if origin:
+        return origin
+    host = (request.host or '').split(':')[0].lower()
+    render_host = (os.environ.get('RENDER_EXTERNAL_HOSTNAME') or '').strip().lower()
+    if host and (host in _HOSTS_ENLACE or (render_host and host == render_host)):
+        return 'https://' + host
+    render_url = (os.environ.get('RENDER_EXTERNAL_URL') or '').strip().rstrip('/')
+    return render_url or 'https://online.grupoinmobiliarioforrent.com'
+
+
+def _enviar_enlace(perfil, email, tipo):
+    """Emite el token y manda el correo (reset o invitación). El enlace no queda en email_outbox."""
+    slug = perfil['user']
+    raw = passwords.emitir_token(q, slug, _client_ip(), tipo=tipo)
+    url = passwords.url_restablecer(raw, _origen_reset())
+    nombre = perfil.get('name') or slug
+    if tipo == passwords.TIPO_INVITE:
+        usuario = _usuario_de_entrada(slug)
+        return notif.queue(
+            q, now_iso, to_slug=slug, to_addr=email, subject=passwords.asunto_invitacion(),
+            body=passwords.cuerpo_invitacion(nombre, usuario, url), html=passwords.html_invitacion(nombre, usuario, url),
+            evento='invitacion_password', cuerpo_registro=passwords.cuerpo_registro_invitacion())
+    return notif.queue(
+        q, now_iso, to_slug=slug, to_addr=email, subject=passwords.asunto_reset(),
+        body=passwords.cuerpo_reset(nombre, url), html=passwords.html_reset(nombre, url),
+        evento='reset_password', cuerpo_registro=passwords.cuerpo_registro_reset())
+
+
+@app.route('/olvide-contrasena', methods=['GET', 'POST'])
+def olvide_contrasena():
+    if _current_user() and request.method == 'GET':
+        return redirect('/cambiar-contrasena')
+    ident = (request.form.get('usuario') or '').strip()
+    aviso, error, status = '', '', 200
+    if request.method == 'POST':
+        mins = 0
+        wait = passwords.reset_bloqueado(q, _client_ip(), ident)
+        if wait > 0:
+            mins = max(1, (wait + 59) // 60)
+            unidad = 'minuto' if mins == 1 else 'minutos'
+            error = f'Demasiados intentos. Intenta de nuevo en {mins} {unidad}.'
+            status = 429
+            log.info('reset rate-limited ip=%s', _client_ip())
+        else:
+            passwords.registrar_intento_reset(q, _client_ip(), ident)
+            encontrado = _buscar_usuario_reset(ident)
+            email = _email_reset_de(encontrado['user']) if encontrado else ''
+            if encontrado and email:
+                _enviar_enlace(encontrado, email, passwords.TIPO_RESET)
+                log.info('reset email queued user=%s', encontrado['user'])
+            elif encontrado and not email:
+                log.info('reset skipped no-email user=%s', encontrado['user'])
+            else:
+                log.info('reset requested for unknown identifier')
+            aviso = passwords.MSG_GENERICO
+            ident = ''
+    return _panel_headers(make_response(render_template(
+        'olvide.html', aviso=aviso, error=error, usuario=ident), status))
+
+
+@app.route('/restablecer', methods=['GET', 'POST'])
+def restablecer():
+    raw = (request.values.get('token') or '').strip()
+    row = passwords.buscar_token(q, raw)
+    perfil = portal_lib.perfil_conocido(row['user_slug']) if row else None
+    if not passwords.token_vigente(row) or not perfil:
+        return _panel_headers(make_response(render_template(
+            'restablecer.html', invalido=True, invitacion=False, nombre='',
+            error=passwords.MSG_ENLACE_INVALIDO, token=''), 400))
+    invitacion = (row.get('tipo') or '') == passwords.TIPO_INVITE
+    error, status = '', 200
+    if request.method == 'POST':
+        error = passwords.validar_nueva(request.form.get('password') or '', request.form.get('password2') or '')
+        if error:
+            status = 400
+        elif not passwords.consumir_token(q, row):
+            return _panel_headers(make_response(render_template(
+                'restablecer.html', invalido=True, invitacion=False, nombre='',
+                error=passwords.MSG_ENLACE_INVALIDO, token=''), 400))
+        else:
+            passwords.guardar_password(q, row['user_slug'], request.form.get('password') or '')
+            passwords.invalidar_tokens_usuario(q, row['user_slug'])
+            session.clear()
+            log.info('password %s ok user=%s', 'invite' if invitacion else 'reset', row['user_slug'])
+            return redirect('/login?clave=' + ('creada' if invitacion else '1'))
+    nombre = (perfil.get('name') or '').split(' ')[0]
+    return _panel_headers(make_response(render_template(
+        'restablecer.html', invalido=False, invitacion=invitacion, nombre=nombre, error=error, token=raw), status))
+
+
+@app.route('/cambiar-contrasena', methods=['GET', 'POST'])
+@require_login
+def cambiar_contrasena():
+    if getattr(g, 'view_as', None):
+        return _forbidden()  # «Ver como»: nunca se cambia la contraseña de la asesora
+    u = g.user
+    ok, err = '', ''
+    if request.args.get('ok') == '1':
+        ok = 'Tu contraseña se actualizó.'
+    if request.method == 'POST':
+        if not _csrf_ok():
+            err = 'La sesión expiró. Vuelve a intentar.'
+        else:
+            actual = request.form.get('actual') or ''
+            if not portal_lib.identify_user(_usuario_de_entrada(u['user']), actual):
+                err = 'La contraseña actual no es correcta.'
+            else:
+                err = passwords.validar_nueva(request.form.get('password') or '', request.form.get('password2') or '')
+            if not err:
+                rev = passwords.guardar_password(q, u['user'], request.form.get('password') or '')
+                session['pwd_rev'] = rev
+                log.info('password changed user=%s', u['user'])
+                return redirect('/cambiar-contrasena?ok=1')
+    return _hdr(render_template(
+        'cambiar_contrasena.html', ok=ok, err=err, csrf=portal_lib.csrf_token(u)), 400 if err else 200)
 
 
 @app.get('/')
@@ -4202,6 +4374,36 @@ def _forbidden():
     return _panel_headers(Response('No tienes acceso a esta sección.\n', 403))
 
 
+def _ultima_invitacion(slug):
+    rows = q("SELECT created_at, estado FROM email_outbox WHERE to_slug=%s AND evento='invitacion_password' "
+             "ORDER BY id DESC LIMIT 1", (slug,), fetch=True) or []
+    if not rows:
+        return ''
+    return _fecha_corta(rows[0].get('created_at') or '') + ' · ' + (rows[0].get('estado') or '')
+
+
+@app.route('/admin/invitar', methods=['POST'])
+@require_admin
+def admin_invitar():
+    """«Enviar invitación»: correo de bienvenida con enlace para crear contraseña (48 h, un solo uso)."""
+    denied = _exige_admin_real()
+    if denied:
+        return denied
+    if not _csrf_ok():
+        abort(400)
+    slug = (request.form.get('asesora') or '').strip().lower()
+    perfil = portal_lib.perfil_conocido(slug) if portal_lib.asesor_by_user(slug) else None
+    if not perfil:
+        abort(400)
+    email = _email_reset_de(slug)
+    if not email:
+        return redirect('/perfil?inv=sin_correo')
+    estado = _enviar_enlace(perfil, email, passwords.TIPO_INVITE)
+    log.info('invite user=%s estado=%s by=%s', slug, estado, g.real_user['user'])
+    clave = {'enviado': 'ok', 'enviado_prueba': 'prueba', 'registrado': 'log'}.get(estado, 'error')
+    return redirect('/perfil?inv=' + clave)
+
+
 # --- Mi Perfil
 @app.route('/perfil', methods=['GET', 'POST'])
 @require_login
@@ -4211,9 +4413,17 @@ def perfil():
         filas = []
         for a in portal_lib.asesores_meta():
             pf = _perfil(a['user'])
+            cred = passwords.get_credential(q, a['user'])
             filas.append({'user': a['user'], 'name': a.get('name'), 'email': pf.get('email') or '', 'telefono': pf.get('telefono') or '',
-                          'zonas': pf.get('zonas') or '', 'foto': bool(pf.get('foto_mime')), 'updated': _fecha_corta(pf.get('updated_at') or '') if pf else ''})
-        return _hdr(render_template('perfiles_admin.html', filas=filas))
+                          'zonas': pf.get('zonas') or '', 'foto': bool(pf.get('foto_mime')), 'updated': _fecha_corta(pf.get('updated_at') or '') if pf else '',
+                          'correo_enlace': _email_reset_de(a['user']), 'clave_propia': bool(cred),
+                          'invitada': _ultima_invitacion(a['user'])})
+        aviso = {'ok': 'Invitación enviada.', 'prueba': 'Invitación enviada a la dirección de prueba (modo test).',
+                 'log': 'Invitación registrada (modo log: no se envió ningún correo).',
+                 'sin_correo': 'Esa asesora no tiene correo registrado.', 'error': 'No se pudo enviar la invitación.'
+                 }.get(request.args.get('inv') or '', '')
+        return _hdr(render_template('perfiles_admin.html', filas=filas, aviso=aviso, modo=notif.mode(),
+                                    csrf=portal_lib.csrf_token(g.user)))
     ok, err = '', ''
     if request.method == 'POST':
         if not _csrf_ok():
@@ -6209,6 +6419,11 @@ def feed_trovit_estado():
                     'omitidos': d.get('omitidos', [])})
 
 
+def _cred_row(slug):
+    return passwords.get_credential(q, slug)
+
+
+portal_lib.set_credential_getter(_cred_row)
 init_db()
 
 

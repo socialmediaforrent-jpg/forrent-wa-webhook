@@ -116,7 +116,7 @@ def test_login_tiene_estilo_cool():
     assert 'data-ojo' in html
     assert 'forrent.usuario' in html
     assert 'localStorage' in html
-    # No se inventa una recuperación que la app todavía no tiene.
-    assert 'Olvidaste' not in html and 'olvidaste' not in html
+    # Recuperación real: enlace a /olvide-contrasena bajo la contraseña.
+    assert '¿Olvidaste tu contraseña?' in html and 'href="/olvide-contrasena"' in html
     assert 'method="post"' in html and 'action="/login"' in html
     assert 'Periodismodepaz' in html

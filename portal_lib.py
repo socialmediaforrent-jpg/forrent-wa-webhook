@@ -475,6 +475,54 @@ def es_login_admin(username):
     return (username or '').strip().lower() == panel_username()
 
 
+def slug_de_login(username):
+    """Slug interno a partir de lo que se escribe en Usuario. El admin entra con PANEL_USERNAME, no con «jose»."""
+    u = (username or '').strip().lower()
+    if not u:
+        return ''
+    if es_login_admin(u):
+        return ADMIN_SLUG
+    if u == ADMIN_SLUG:
+        return ''
+    return u
+
+
+# Credenciales guardadas en la base (prioridad sobre variables de entorno).
+# Lo registra app.py: fn(slug) -> {'password_hash', 'pwd_rev'} o None.
+_CRED_GET = None
+
+
+def set_credential_getter(fn):
+    global _CRED_GET
+    _CRED_GET = fn
+
+
+def credential(slug):
+    if _CRED_GET is None:
+        return None
+    try:
+        return _CRED_GET((slug or '').strip().lower())
+    except Exception:
+        return None
+
+
+def pwd_rev(slug):
+    rec = credential(slug)
+    try:
+        return int(rec['pwd_rev']) if rec and rec.get('pwd_rev') is not None else 0
+    except (TypeError, ValueError):
+        return 0
+
+
+def _db_password_ok(user, password):
+    """True/False si hay hash en la base; None si no hay fila (sigue valiendo el entorno)."""
+    rec = credential(user)
+    if not rec or not rec.get('password_hash'):
+        return None
+    import passwords as _pw
+    return _pw.password_ok(rec['password_hash'], password)
+
+
 MERCADEO_USER = 'mercadeo'
 MERCADEO_PERFIL = {'user': MERCADEO_USER, 'name': 'Mercadeo For Rent', 'role': 'mercadeo', 'equipo': [], 'lider': ''}
 
@@ -507,11 +555,40 @@ def _mercadeo_password_ok(password):
     return False
 
 
+def perfil_conocido(username):
+    """Perfil de un usuario del portal, exista o no su contraseña de entorno."""
+    user = (username or '').strip().lower()
+    if not user:
+        return None
+    if user == ADMIN_SLUG:
+        return panel_perfil()
+    if user == MERCADEO_USER:
+        return dict(MERCADEO_PERFIL)
+    if user == INVENTARIO_USER:
+        return dict(INVENTARIO_PERFIL)
+    meta = asesor_by_user(user)
+    if not meta:
+        return None
+    return {
+        'user': user,
+        'name': meta.get('name') or user,
+        'role': meta.get('role') or 'asesor',
+        'equipo': list(meta.get('equipo') or []),
+        'lider': meta.get('lider') or '',
+    }
+
+
 def identify_user(username, password):
     """Devuelve el usuario autenticado o None. No registra la contraseña."""
     if not username or not password:
         return None
     user = username.strip().lower()
+    slug = slug_de_login(user)
+    db_ok = _db_password_ok(slug, password) if slug else None
+    if db_ok is True:
+        return perfil_conocido(slug)
+    if db_ok is False:
+        return None
     if user == MERCADEO_USER:
         return dict(MERCADEO_PERFIL) if _mercadeo_password_ok(password) else None
     if user == INVENTARIO_USER:
@@ -531,16 +608,7 @@ def identify_user(username, password):
         return None
     if not hmac.compare_digest(sha256_hex(password), expected):
         return None
-    meta = asesor_by_user(user)
-    if not meta:
-        return None
-    return {
-        'user': user,
-        'name': meta.get('name') or user,
-        'role': meta.get('role') or 'asesor',
-        'equipo': list(meta.get('equipo') or []),
-        'lider': meta.get('lider') or '',
-    }
+    return perfil_conocido(user)
 
 
 def user_by_username(username):
@@ -548,26 +616,17 @@ def user_by_username(username):
     user = (username or '').strip().lower()
     if not user:
         return None
-    if user == ADMIN_SLUG:
-        return panel_perfil()
+    perfil = perfil_conocido(user)
+    if not perfil:
+        return None
     if user == MERCADEO_USER:
-        # Si se quita la contraseña de Mercadeo del entorno, la sesión abierta también deja de valer.
-        if os.environ.get('MERCADEO_PASSWORD') or os.environ.get('MERCADEO_PASSWORD_SHA256'):
-            return dict(MERCADEO_PERFIL)
+        # Si se quita la contraseña de Mercadeo del entorno y no hay hash en la base, la sesión deja de valer.
+        if os.environ.get('MERCADEO_PASSWORD') or os.environ.get('MERCADEO_PASSWORD_SHA256') or credential(user):
+            return perfil
         return None
     if user == INVENTARIO_USER:
-        # Sin variable de contraseña, la sesión abierta también deja de valer.
-        return dict(INVENTARIO_PERFIL) if _inventario_activo() else None
-    meta = asesor_by_user(user)
-    if not meta:
-        return None
-    return {
-        'user': user,
-        'name': meta.get('name') or user,
-        'role': meta.get('role') or 'asesor',
-        'equipo': list(meta.get('equipo') or []),
-        'lider': meta.get('lider') or '',
-    }
+        return perfil if (_inventario_activo() or credential(user)) else None
+    return perfil
 
 
 def visible_slugs(user):

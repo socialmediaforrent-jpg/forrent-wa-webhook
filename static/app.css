@@ -34,7 +34,7 @@ body{min-height:100%;font-size:15px}
 .menu .who b{display:block;font-size:14px}
 .menu .who span{font-size:12px;color:var(--muted)}
 .menu form{margin:0}
-.menu-item{width:100%;display:flex;align-items:center;gap:10px;border:0;background:none;font:inherit;font-size:14px;font-weight:600;padding:10px;border-radius:8px;cursor:pointer;text-align:left}
+.menu-item{width:100%;display:flex;align-items:center;gap:10px;border:0;background:none;font:inherit;font-size:14px;font-weight:600;padding:10px;border-radius:8px;cursor:pointer;text-align:left;color:inherit;text-decoration:none}
 .menu-item:hover{background:var(--fondo)}
 .danger{color:#b42318 !important}
 @keyframes pop{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
@@ -177,6 +177,12 @@ button[aria-busy="true"]{opacity:.65;cursor:progress}
 .login-recordar input{width:auto !important;margin:0 !important;accent-color:var(--naranja);inline-size:18px;block-size:18px}
 .login-form>button[type=submit]{background:var(--naranja);color:#fff;border:0;border-radius:10px;padding:12px 14px;font-weight:700;font-size:15px;cursor:pointer;margin-top:4px}
 .login-credito{margin:12px 0 0;text-align:center;font-size:10px;font-weight:600;letter-spacing:.02em;color:rgba(255,255,255,.55)}
+.login-olvide{margin:-4px 0 0;text-align:right}
+.login-olvide a{color:#fff;font-size:13px;font-weight:700;text-decoration:underline;text-underline-offset:2px;opacity:.92}
+.login-olvide a:hover,.login-olvide a:focus-visible{opacity:1;color:var(--naranja)}
+.login-back{text-align:center;margin:14px 0 0}
+.login-back a{color:rgba(255,255,255,.82);font-size:13px;font-weight:600;text-decoration:underline;text-underline-offset:2px}
+.login-card .alert.ok{background:rgba(236,253,243,.95)}
 
 .side-brand{display:none}
 .kpi.empty{text-align:left;padding:12px 13px;font-size:inherit}
