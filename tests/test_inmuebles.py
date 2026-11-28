@@ -638,11 +638,11 @@ def test_alianza_solo_ml_muestra_mlv_como_codigo_y_cuenta(monkeypatch):
     assert appmod._portales_derivados({**it, 'codigo_ml': ''}) == ()
     assert appmod._portales_derivados({**it, 'codigo': '2327223429', 'codigo_ml': 'MLV-1'}) == ()
     h = html(cliente('ana').get('/inventario?lista=aliados'))
-    assert 'ML MLV-1033098684' in h
+    assert 'ML MLV-1033098684' not in h and '>MLV-1033098684<' in h
     h = html(cliente('ana').get('/inventario?q=MLV-1033098684'))
     assert 'El Encantado' in h
     f = html(cliente('ana').get('/inventario/ver?k=' + quote('m:alianza|venta|apartamento|el encantado|85000')))
-    assert 'Código ML MLV-1033098684' in f and 'wz-pn">1/10' in f
+    assert '<span>MLV-1033098684</span>' in f and 'ML MLV' not in f and 'wz-pn">1/10' in f
 
 
 def test_importar_enlace_ml_por_mlv_de_alianza_sin_codigo():
