@@ -610,8 +610,14 @@ body.theme-cool .embudo-fase.simple .embudo-n{margin-left:auto;font-size:22px;co
 body.theme-cool .embudo-flecha{display:grid;place-items:center;flex:none;color:#9aa0ab;width:22px;height:22px}
 body.theme-cool .embudo-flecha .i{width:18px;height:18px;transform:rotate(-90deg)}
 body.theme-cool .embudo-tiles{gap:8px}
-body.theme-cool .embudo-tile{background:#f6f7f9;border-radius:12px;padding:8px 6px;min-height:72px;box-shadow:none}
-body.theme-cool .embudo-tile-ico{background:#fff;color:var(--fase,#1a1c21)}
+/* Cuadros de conteo compactos (José, 28-nov: «están muy gordos»): ícono y número en la misma línea, etiqueta debajo
+   (hasta 2 líneas, sin cortarse). Mismo color y estilo; ~35 % menos alto que antes (89-103 px -> ~58 px a 473 px). */
+body.theme-cool .embudo-tiles{gap:6px}
+body.theme-cool .embudo-tile{background:#f6f7f9;border-radius:10px;padding:5px 4px 6px;min-height:0;box-shadow:none;display:grid;grid-template-columns:1fr 1fr;align-content:start;align-items:center;column-gap:6px;row-gap:1px}
+body.theme-cool .embudo-tile-ico{background:#fff;color:var(--fase,#1a1c21);width:20px;height:20px;border-radius:6px;justify-self:end}
+body.theme-cool .embudo-tile-ico .i{width:12px;height:12px}
+body.theme-cool .embudo-tile .embudo-n{font-size:18px;justify-self:start}
+body.theme-cool .embudo-tile-lab{grid-column:1 / -1;font-size:11px;line-height:1.15;padding:0}
 body.theme-cool .embudo-fase.simple.on,body.theme-cool .embudo-tile.on{border-color:var(--naranja);box-shadow:0 0 0 1px var(--naranja)}
 body.theme-cool .tono-peach{--fase:#E55B01;--fase-soft:#fff1e6;background:#fff}
 body.theme-cool .tono-gray{--fase:#2f6fed;--fase-soft:#e8f0fe;background:#fff}

@@ -678,3 +678,12 @@ def test_chip_operacion_alineado_y_sin_punto_colgante():
             assert 'inv-price' in l2 and 'inv-est' in l2
     css = open(os.path.join(os.path.dirname(__file__), '..', 'static', 'app.css'), encoding='utf-8').read()
     assert '.inv-l1 .op{margin-left:auto' in css
+
+
+def test_cuadros_del_embudo_compactos():
+    """Embudo de Clientes: cuadros de conteo con ícono y número en línea, etiqueta debajo, sin min-height alto."""
+    css = open(os.path.join(os.path.dirname(__file__), '..', 'static', 'app.css'), encoding='utf-8').read()
+    reg = re.search(r'body\.theme-cool \.embudo-tile\{([^}]*)\}', css).group(1)
+    assert 'min-height:0' in reg and 'display:grid' in reg and 'min-height:72px' not in reg
+    assert re.search(r'padding:5px 4px 6px', reg)
+    assert 'body.theme-cool .embudo-tile-lab{grid-column:1 / -1' in css
