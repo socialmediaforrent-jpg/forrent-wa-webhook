@@ -1,0 +1,61 @@
+{% extends 'base.html' %}{% set nav='comisiones' %}{% block title %}Planilla de comisión{% endblock %}
+{% block body %}
+{% set cu0 = (c.cuotas if c and c.cuotas else []) %}
+{% macro v(k, dflt='') %}{{ f.get(k) if f.get(k) is not none else dflt }}{% endmacro %}
+<p class="back"><a href="{{ '/comisiones/' ~ c.id if c else '/comisiones' }}">← {{ 'Comisión' if c else 'Comisiones' }}</a></p>
+<h1 class="page">{{ 'Cargar planilla' if not (c and c.codigo) else 'Editar planilla' }}</h1>
+<p class="lead">La carga el líder con el PDF de la planilla. El código único es obligatorio: iniciales del asesor + número (p. ej. AT-011).</p>
+{% if err %}<p class="alert err">{{ err }}</p>{% endif %}
+{% if c and c.cliente_id %}<p class="alert ok">Cierre registrado desde la ficha del cliente {{ c.cliente }}.</p>{% endif %}
+<form class="grid com-form" method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div><label>Asesor
+    <select name="asesor" required data-asesor>
+      {% for a in asesores %}<option value="{{ a.user }}" data-ini="{{ iniciales[a.user] }}" data-sig="{{ siguientes[a.user] }}" {{ 'selected' if (f.get('asesor') or (c.asesor_slug if c else '')) == a.user else '' }}>{{ a.name }}</option>{% endfor %}
+    </select></label></div>
+  <div><label>Código único <input name="codigo" required maxlength="12" value="{{ v('codigo', (c.codigo if c and c.codigo else sugerido)) }}" pattern="[A-Za-z]{2,3}-[0-9]{3,}" data-codigo autocapitalize="characters"></label>
+    <span class="muted" data-cod-ayuda>Siguiente libre: {{ sugerido }}</span></div>
+  <div><label>Operación <select name="tipo">{% for t in ('Venta', 'Alquiler') %}<option {{ 'selected' if v('tipo', c.tipo if c else '') == t else '' }}>{{ t }}</option>{% endfor %}</select></label></div>
+  <div><label>Precio o canon US$ <input name="precio" inputmode="decimal" value="{{ v('precio', c.precio if c and c.precio else '') }}"></label></div>
+  <div class="wide"><label>Inmueble (Wasi/Rex) <input name="inmueble" maxlength="200" value="{{ v('inmueble', c.inmueble if c else '') }}"></label></div>
+  <div><label>Cliente <input name="cliente" maxlength="120" value="{{ v('cliente', c.cliente if c else '') }}"></label></div>
+  <div><label>Fecha de reserva <input type="date" name="fecha_reserva" value="{{ v('fecha_reserva', c.fecha_reserva if c and c.fecha_reserva else '') }}"></label></div>
+  <div><label>Fecha de firma <input type="date" name="fecha_firma" value="{{ v('fecha_firma', c.fecha_firma if c and c.fecha_firma else '') }}"></label></div>
+  <div><label>Comisión total US$ <input name="comision_total" inputmode="decimal" value="{{ v('comision_total', c.comision_total if c and c.comision_total else '') }}"></label></div>
+  <div><label>Parte For Rent US$ <input name="monto_forrent" inputmode="decimal" value="{{ v('monto_forrent', c.monto_forrent if c and c.monto_forrent else '') }}"></label></div>
+  <div><label>Punta For Rent <select name="punta_forrent">{% for t in ('Captadora', 'Cerradora', 'Ambas') %}<option {{ 'selected' if v('punta_forrent', c.punta_forrent if c else '') == t else '' }}>{{ t }}</option>{% endfor %}</select></label></div>
+  <div><label>Otra inmobiliaria <input name="contraparte" maxlength="120" value="{{ v('contraparte', c.contraparte if c and c.contraparte else '') }}"></label></div>
+  <div><label>Su punta / asesor <input name="punta_contraparte" maxlength="120" value="{{ v('punta_contraparte', c.punta_contraparte if c and c.punta_contraparte else '') }}"></label></div>
+  <div class="wide"><h2 class="com-h">Cuotas y reparto</h2><p class="muted">Suma estricta: asesor + líder + inmobiliaria debe sumar exacto el monto de cada cuota, y las cuotas, la parte de For Rent. Si no cuadra, no se guarda.</p></div>
+  {% for i in range(1, 5) %}
+  {% set cu = cu0[i-1] if cu0|length >= i else none %}
+  <fieldset class="wide com-cuota"{% if i > 2 and not cu and not f.get('cuota_monto_' ~ i) %} data-extra hidden{% endif %}>
+    <legend>Cuota {{ i }}</legend>
+    <label>% <input name="cuota_pct_{{ i }}" inputmode="decimal" value="{{ v('cuota_pct_' ~ i, cu.pct if cu and cu.pct is not none else '') }}"></label>
+    <label>Monto US$ <input name="cuota_monto_{{ i }}" inputmode="decimal" value="{{ v('cuota_monto_' ~ i, cu.monto if cu and cu.monto is not none else '') }}"></label>
+    <label>Fecha prevista <input type="date" name="cuota_fecha_{{ i }}" value="{{ v('cuota_fecha_' ~ i, cu.fecha_prevista if cu and cu.fecha_prevista else '') }}"></label>
+    <label>Asesor <input name="cuota_asesor_{{ i }}" inputmode="decimal" value="{{ v('cuota_asesor_' ~ i, cu.asesor_monto if cu and cu.asesor_monto is not none else '') }}"></label>
+    <label>Líder <input name="cuota_lider_{{ i }}" inputmode="decimal" value="{{ v('cuota_lider_' ~ i, cu.lider_monto if cu and cu.lider_monto is not none else '') }}"></label>
+    <label>Inmobiliaria <input name="cuota_inmob_{{ i }}" inputmode="decimal" value="{{ v('cuota_inmob_' ~ i, cu.inmobiliaria_monto if cu and cu.inmobiliaria_monto is not none else '') }}"></label>
+    <label>Adelanto descontado <input name="cuota_adelanto_{{ i }}" inputmode="decimal" value="{{ v('cuota_adelanto_' ~ i, cu.adelanto if cu and cu.adelanto is not none else '') }}"></label>
+  </fieldset>
+  {% endfor %}
+  <div class="wide"><button type="button" class="btn-sec" data-mas-cuotas>+ Otra cuota</button></div>
+  <div class="wide"><label>PDF de la planilla{% if c and c.codigo %} (opcional: ya hay uno){% endif %} <input type="file" name="planilla" accept="application/pdf,.pdf,image/jpeg,image/png" {{ '' if (c and c.codigo) else 'required' }}></label></div>
+  <div class="wide"><label>Observaciones <textarea name="observaciones" maxlength="2000" rows="3">{{ v('observaciones', c.observaciones if c and c.observaciones else '') }}</textarea></label></div>
+  <div><button type="submit">Guardar planilla</button></div>
+</form>
+<script>
+(function(){
+  var s = document.querySelector('[data-asesor]'), cod = document.querySelector('[data-codigo]'), ay = document.querySelector('[data-cod-ayuda]');
+  if (s && cod) s.addEventListener('change', function(){
+    var o = s.options[s.selectedIndex], sig = o.getAttribute('data-sig') || '';
+    if (!cod.dataset.tocado) cod.value = sig;
+    if (ay) ay.textContent = 'Siguiente libre: ' + sig;
+  });
+  if (cod) cod.addEventListener('input', function(){ cod.dataset.tocado = '1'; cod.value = cod.value.toUpperCase(); });
+  var b = document.querySelector('[data-mas-cuotas]');
+  if (b) b.addEventListener('click', function(){ var x = document.querySelector('fieldset[data-extra][hidden]'); if (x) x.hidden = false; if (!document.querySelector('fieldset[data-extra][hidden]')) b.hidden = true; });
+})();
+</script>
+{% endblock %}

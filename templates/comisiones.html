@@ -1,0 +1,130 @@
+{% extends 'base.html' %}{% set nav='comisiones' %}{% block title %}{{ 'Comisiones' if gestor else 'Mis Comisiones' }}{% endblock %}
+{% block body %}
+<div class="page-row">
+  <h1 class="page">{{ 'Comisiones' if gestor else 'Mis Comisiones' }}</h1>
+  {% if gestor %}<a class="btn-sum com-nueva" href="/comisiones/nueva">+ Cargar planilla</a>{% endif %}
+</div>
+<p class="lead">{% if gestor %}Del cierre al pago: planilla, cuotas, cobros a For Rent y pagos a cada asesor, con comprobantes.{% else %}Tu comisión de cada cierre, sus cuotas y lo que ya te pagaron.{% endif %}</p>
+{% if ok %}<p class="alert ok">{{ ok }}</p>{% endif %}
+{% if err %}<p class="alert bad">{{ err }}</p>{% endif %}
+
+{% macro ag_lista(grupos, vacio) %}
+  {% if not grupos %}
+  <div class="empty">{{ vacio }}</div>
+  {% else %}
+  {% for grupo in grupos %}
+  <div class="com-ag-grupo">
+    <h3 class="com-ag-asesor">{{ grupo.asesor_nombre }}</h3>
+    <ul class="com-ag-list">
+    {% for it in grupo.puntos %}
+      <li class="com-ag al-{{ it.estado_clave }}">
+        <{% if it.href and it.kind != 'proximo_cierre' %}a href="{{ it.href }}"{% else %}div{% endif %}>
+          <span class="com-ag-top"><b>{{ it.titulo }}</b><span class="com-est est-{{ it.estado_clave }}">{{ it.estado }}</span></span>
+          {% if it.fecha_corta %}<span class="com-ag-fecha">{{ it.fecha_corta }}</span>{% endif %}
+          <span>{{ it.txt }}</span>
+        </{% if it.href and it.kind != 'proximo_cierre' %}a{% else %}div{% endif %}>
+        {% if gestor and it.kind == 'proximo_cierre' and it.proximo_id %}
+        <div class="com-ag-acc">
+          <details class="com-ag-edit" {% if editar|string == it.proximo_id|string %}open{% endif %}>
+            <summary>Editar</summary>
+            <form class="cf-form com-ag-form" method="post" action="/comisiones/proximos/{{ it.proximo_id }}">
+              <input type="hidden" name="csrf" value="{{ csrf }}">
+              <label class="cf-fld"><span>Asesor</span>
+                <select name="asesor_slug" required>
+                  {% for a in asesores_op %}
+                  <option value="{{ a.user }}" {{ 'selected' if a.user == it.asesor_slug else '' }}>{{ a.name }}</option>
+                  {% endfor %}
+                </select>
+              </label>
+              <label class="cf-fld"><span>Operación</span>
+                <select name="tipo">
+                  <option value="">—</option>
+                  <option {{ 'selected' if it.tipo=='Venta' else '' }}>Venta</option>
+                  <option {{ 'selected' if it.tipo=='Alquiler' else '' }}>Alquiler</option>
+                </select>
+              </label>
+              <label class="cf-fld"><span>Cliente</span><input name="cliente" maxlength="120" value="{{ it.cliente or '' }}"></label>
+              <input type="hidden" name="cliente_id" value="{{ it.cliente_id or '' }}">
+              <label class="cf-fld"><span>Inmueble</span><input name="inmueble" maxlength="200" value="{{ it.inmueble or '' }}"></label>
+              <label class="cf-fld"><span>Fecha prevista</span><input type="date" name="fecha_prevista" required value="{{ it.fecha_prevista }}"></label>
+              <label class="cf-fld"><span>Nota</span><textarea name="nota" maxlength="400" rows="2">{{ it.nota or '' }}</textarea></label>
+              <button type="submit" class="btn cf-guardar">Guardar</button>
+            </form>
+          </details>
+          <form class="com-ag-cierre" method="post" action="/comisiones/proximos/{{ it.proximo_id }}/cierre" onsubmit="return confirm('¿Ya se firmó? Se crea la comisión sin montos, para que el líder cargue la planilla.');">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <button type="submit" class="btn-sum">Ya se firmó · Registrar cierre</button>
+          </form>
+        </div>
+        {% endif %}
+      </li>
+    {% endfor %}
+    </ul>
+  </div>
+  {% endfor %}
+  {% endif %}
+{% endmacro %}
+<section class="sec com-agenda com-pendiente" aria-label="Pendiente">
+  <h2>Pendiente</h2>
+  <p class="muted com-agenda-lead">Cobros vencidos o de hoy y cierres firmados sin cobrar, por asesor y fecha.</p>
+  {{ ag_lista(pendiente, 'Nada pendiente.') }}
+</section>
+
+<section class="sec com-agenda com-viene" aria-label="Lo que viene">
+  <h2>Lo que viene</h2>
+  <p class="muted com-agenda-lead">Cuotas por cobrar y próximos cierres, por asesor y fecha.</p>
+  {{ ag_lista(viene, 'No hay cuotas ni cierres próximos.') }}
+  {% if gestor %}
+  <details class="com-ag-nuevo">
+    <summary class="btn-sum">+ Registrar próximo cierre</summary>
+    <form class="cf-form com-ag-form" method="post" action="/comisiones/proximos">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <p class="muted">Para un cierre que aún no se firma. Cuando se firme, conviértelo en comisión (sin inventar montos) y el líder carga la planilla.</p>
+      <label class="cf-fld"><span>Asesor</span>
+        <select name="asesor_slug" required>
+          <option value="">—</option>
+          {% for a in asesores_op %}
+          <option value="{{ a.user }}">{{ a.name }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label class="cf-fld"><span>Operación</span>
+        <select name="tipo">
+          <option value="">—</option>
+          <option>Venta</option>
+          <option>Alquiler</option>
+        </select>
+      </label>
+      <label class="cf-fld"><span>Cliente</span><input name="cliente" maxlength="120"></label>
+      <label class="cf-fld"><span>Id del cliente (si lo tienes)</span><input name="cliente_id" maxlength="80"></label>
+      <label class="cf-fld"><span>Inmueble</span><input name="inmueble" maxlength="200"></label>
+      <label class="cf-fld"><span>Fecha prevista</span><input type="date" name="fecha_prevista" required></label>
+      <label class="cf-fld"><span>Nota</span><textarea name="nota" maxlength="400" rows="2"></textarea></label>
+      <button type="submit" class="btn cf-guardar">Guardar próximo cierre</button>
+    </form>
+  </details>
+  {% endif %}
+</section>
+
+<nav class="tabs" aria-label="Filtro">
+  <a href="/comisiones?t=abiertas" class="{{ 'on' if t=='abiertas' else '' }}">Abiertas ({{ n_abiertas }})</a>
+  <a href="/comisiones?t=pagadas" class="{{ 'on' if t=='pagadas' else '' }}">Pagadas ({{ n_pagadas }})</a>
+  <a href="/comisiones?t=todas" class="{{ 'on' if t=='todas' else '' }}">Todas ({{ n_todas }})</a>
+</nav>
+{% if not filas %}<div class="empty">No hay comisiones en esta lista.</div>{% else %}
+<ul class="com-list">
+{% for c in filas %}
+  <li><a class="com-card est-{{ c.estado_clave }}" href="/comisiones/{{ c.id }}">
+    <span class="com-l1"><b class="com-cod">{{ c.codigo or 'Sin código' }}</b><span class="com-est">{{ c.estado }}</span></span>
+    <span class="com-inm">{{ c.inmueble or '—' }}</span>
+    <span class="com-l3">
+      {% if gestor %}<span>{{ c.asesor_nombre or 'Asesor por completar' }}</span><span class="dot">·</span>{% endif %}
+      <span>{{ c.tipo or '—' }}</span>
+      {% if gestor %}<span class="dot">·</span><span>For Rent {{ usd(c.monto_forrent) }}</span>
+      {% else %}<span class="dot">·</span><span>Tu comisión {{ usd(c.asesor_total) if c.asesor_total is not none else 'por confirmar' }}</span>{% endif %}
+    </span>
+  </a></li>
+{% endfor %}
+</ul>
+{% endif %}
+{% endblock %}

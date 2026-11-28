@@ -1,0 +1,46 @@
+{% extends 'base.html' %}{% set nav='comisiones' %}{% block title %}Comisión {{ c.codigo or '' }}{% endblock %}
+{% block body %}
+<p class="back"><a href="/comisiones">← Mis Comisiones</a></p>
+<h1 class="page">{{ c.codigo or 'Cierre sin código' }}</h1>
+{% if ok %}<p class="alert ok">{{ ok }}</p>{% endif %}
+<p><span class="pill com-pill est-{{ c.estado_clave }}">{{ c.estado }}</span></p>
+<section class="sec">
+  <dl class="cf-filas">
+    <div><dt>Inmueble</dt><dd>{{ c.inmueble or '—' }}</dd></div>
+    <div><dt>Operación</dt><dd>{{ c.tipo or '—' }}{% if c.precio %} · {{ usd(c.precio) }}{% endif %}</dd></div>
+    {% if c.cliente %}<div><dt>Cliente</dt><dd>{{ c.cliente }}</dd></div>{% endif %}
+    {% if c.fecha_firma %}<div><dt>Firma</dt><dd>{{ fecha_fmt(c.fecha_firma) }}</dd></div>{% endif %}
+    <div><dt>Tu comisión</dt><dd><b>{{ usd(c.asesor_total) if c.asesor_total is not none else 'Por confirmar con tu líder' }}</b></dd></div>
+  </dl>
+</section>
+{% if ofertas_rel %}
+<section class="sec"><h2>Oferta de este cliente</h2>
+<ul class="com-movs">
+{% for o in ofertas_rel %}
+  <li><a href="/ofertas/{{ o.id }}"><b>Oferta {{ 'enviada' if o.tipo=='realizada' else 'recibida' }}</b></a>
+    <span class="muted">{{ o.fecha or 'sin fecha' }}{% if o.inmueble %} · {{ o.inmueble }}{% endif %}{% if o.monto %} · {{ o.monto }}{% endif %}</span></li>
+{% endfor %}
+</ul></section>
+{% endif %}
+{% if c.cuotas %}
+<section class="sec"><h2>Tus cuotas</h2>
+<ul class="com-cuotas">
+{% for cu in c.cuotas %}
+  <li class="cu-{{ cu.estado }}"><b>Cuota {{ cu.n }}{% if cu.pct %} · {{ '%g'|format(cu.pct) }} %{% endif %}</b>
+    <span>{{ usd(cu.asesor_monto) if cu.asesor_monto is not none else 'Por definir' }}</span>
+    <span class="muted">{{ cu.estado_txt }}{% if cu.fecha_fmt %} · {{ cu.fecha_fmt }}{% endif %}</span></li>
+{% endfor %}
+</ul></section>
+{% endif %}
+<section class="sec"><h2>Pagos que te hizo For Rent</h2>
+{% if not c.pagos %}<div class="empty">Todavía no hay pagos registrados en la app.</div>{% else %}
+<ul class="com-movs">
+{% for p in c.pagos %}
+  <li><b>{{ usd(p.monto_usd) }}</b> <span class="pill">{{ 'Pagado' if p.estado == 'pagado' else 'Por pagar' }}</span>
+    <span class="muted">{{ p.canal_txt }}{% if p.fecha_fmt %} · {{ p.fecha_fmt }}{% endif %}{% if p.referencia %} · ref {{ p.referencia }}{% endif %}</span>
+    {% for a in adj_pago.get(p.id, []) %}<a href="/comisiones/{{ c.id }}/adjuntos/com_pago/{{ p.id }}/{{ a.id }}" target="_blank" rel="noopener">Comprobante</a>{% endfor %}
+  </li>
+{% endfor %}
+</ul>{% endif %}
+</section>
+{% endblock %}

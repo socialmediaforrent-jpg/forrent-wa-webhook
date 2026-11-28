@@ -51,6 +51,9 @@ def _item_por_codigo(codigo, items, q):
     for it in items:
         if str(it.get('codigo') or '').strip() == codigo:
             return it
+    for it in items:  # alianza solo de ML: su MLV es su código (codigo_ml)
+        if str(it.get('codigo_ml') or '').strip().upper() == codigo.strip().upper() and codigo.strip():
+            return it
     m = re.fullmatch(r'MLV-?(\d{6,})', codigo.upper())
     if m:  # inmueble sin código Wasi/Rex: se reconoce por su enlace de ML ya guardado
         rows = q("SELECT inmueble_key FROM crm_portal_links WHERE portal='mercadolibre' AND url LIKE %s",

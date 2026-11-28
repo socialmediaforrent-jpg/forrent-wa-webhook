@@ -1,0 +1,164 @@
+{% extends 'base.html' %}{% set nav='comisiones' %}{% block title %}Comisión {{ c.codigo or '' }}{% endblock %}
+{% block body %}
+{% set ACC = 'application/pdf,image/jpeg,image/png,image/webp,image/gif,.pdf,.jpg,.jpeg,.png,.webp,.gif' %}
+<p class="back"><a href="/comisiones">← Comisiones</a></p>
+<div class="page-row">
+  <h1 class="page">{{ c.codigo or 'Cierre sin código' }}</h1>
+  {% if not c.historico %}<a class="btn-sum com-nueva" href="/comisiones/{{ c.id }}/planilla">{{ 'Cargar planilla' if not c.codigo else 'Editar planilla' }}</a>{% endif %}
+</div>
+{% if ok %}<p class="alert ok">{{ ok }}</p>{% endif %}
+{% if err %}<p class="alert err">{{ err }}</p>{% endif %}
+<p><span class="pill com-pill est-{{ c.estado_clave }}">{{ c.estado }}</span>{% if c.historico %} <span class="pill asig">Historial</span>{% endif %}</p>
+
+<section class="sec">
+  <h2>Cierre</h2>
+  <dl class="cf-filas">
+    <div><dt>Asesor</dt><dd>{{ c.asesor_nombre or 'Por completar' }}</dd></div>
+    <div><dt>Líder</dt><dd>{{ c.lider_nombre or '—' }}</dd></div>
+    <div><dt>Operación</dt><dd>{{ c.tipo or '—' }}{% if c.precio %} · {{ usd(c.precio) }}{% endif %}</dd></div>
+    <div><dt>Inmueble</dt><dd>{{ c.inmueble or '—' }}</dd></div>
+    {% if c.cliente %}<div><dt>Cliente</dt><dd>{{ c.cliente }}</dd></div>{% endif %}
+    {% if c.fecha_reserva %}<div><dt>Reserva</dt><dd>{{ fecha_fmt(c.fecha_reserva) }}</dd></div>{% endif %}
+    <div><dt>Firma</dt><dd>{{ fecha_fmt(c.fecha_firma) or '—' }}</dd></div>
+    <div><dt>Comisión total</dt><dd>{{ usd(c.comision_total) }}</dd></div>
+    <div><dt>Parte For Rent</dt><dd><b>{{ usd(c.monto_forrent) }}</b>{% if c.punta_forrent %} · punta {{ c.punta_forrent|lower }}{% endif %}</dd></div>
+    {% if c.contraparte %}<div><dt>Otra punta</dt><dd>{{ c.contraparte }}{% if c.punta_contraparte %} · {{ c.punta_contraparte }}{% endif %}</dd></div>{% endif %}
+  </dl>
+</section>
+
+{% if ofertas_rel %}
+<section class="sec"><h2>Oferta de este cliente</h2>
+<ul class="com-movs">
+{% for o in ofertas_rel %}
+  <li><a href="/ofertas/{{ o.id }}"><b>Oferta {{ 'enviada' if o.tipo=='realizada' else 'recibida' }}</b></a>
+    <span class="muted">{{ o.fecha or 'sin fecha' }}{% if o.inmueble %} · {{ o.inmueble }}{% endif %}{% if o.monto %} · {{ o.monto }}{% endif %}</span></li>
+{% endfor %}
+</ul></section>
+{% endif %}
+<section class="sec">
+  <h2>Cuotas y reparto</h2>
+  {% if not c.cuotas %}<div class="empty">Sin cuotas: falta la planilla.</div>{% else %}
+  <ul class="com-cuotas">
+  {% for cu in c.cuotas %}
+    <li class="cu-{{ cu.estado }}">
+      <div class="cu-cab"><b>Cuota {{ cu.n }}{% if cu.pct %} · {{ '%g'|format(cu.pct) }} %{% endif %}</b><b>{{ usd(cu.monto) }}</b></div>
+      <div class="muted">{{ cu.estado_txt }}{% if cu.fecha_fmt %} · prevista {{ cu.fecha_fmt }}{% endif %}{% if cu.cobrado and cu.estado != 'cobrada' %} · cobrado {{ usd(cu.cobrado) }}{% endif %}</div>
+      <dl class="cu-rep">
+        <div><dt>Asesor</dt><dd>{% if cu.asesor_txt %}{{ cu.asesor_txt }}{% else %}{{ usd(cu.asesor_monto) }}{% endif %}</dd></div>
+        <div><dt>Líder</dt><dd>{{ usd(cu.lider_monto) }}</dd></div>
+        <div><dt>Inmobiliaria</dt><dd>{{ usd(cu.inmobiliaria_monto) }}</dd></div>
+        {% if cu.adelanto %}<div><dt>Adelanto descontado</dt><dd>{{ usd(cu.adelanto) }}</dd></div>{% endif %}
+        {% if cu.inmobiliaria_neto is not none and cu.inmobiliaria_neto != cu.inmobiliaria_monto %}<div><dt>Inmobiliaria neto</dt><dd>{{ usd(cu.inmobiliaria_neto) }}</dd></div>{% endif %}
+      </dl>
+      {% if cu.cuadrado_presidencia %}<p class="muted">Cuadrado por Presidencia (28-nov-2026).</p>{% endif %}
+      {% if cu.reparto_no_suma %}<p class="cu-warn">El reparto suma {{ usd(cu.reparto_suma) }}, no {{ usd(cu.monto) }}.</p>{% endif %}
+    </li>
+  {% endfor %}
+  </ul>{% endif %}
+</section>
+
+<section class="sec">
+  <h2>Cobros (entradas a For Rent)</h2>
+  {% if not c.cobros %}<div class="empty">{% if c.historico %}Cobros del historial: ver «Comprobante (historial)» abajo.{% else %}Todavía no hay cobros registrados.{% endif %}</div>{% else %}
+  <ul class="com-movs">
+  {% for co in c.cobros %}
+    <li>
+      <div class="cu-cab"><b>{{ usd(co.monto_usd) }}{% if co.moneda == 'VES' %} <span class="muted">({{ bs(co.monto_bs) }} a {{ co.tasa_bcv }} Bs/US$)</span>{% endif %}</b>
+        <span class="pill{{ ' asig' if co.estado == 'recibido' else '' }}">{{ 'Recibido' if co.estado == 'recibido' else 'En tránsito' }}</span></div>
+      <div class="muted">{{ co.canal_txt }}{% if co.emisor %} · emisor {{ co.emisor }}{% endif %} · {{ co.fecha_fmt }}{% if co.cuota_n %} · cuota {{ co.cuota_n }}{% endif %}{% if co.referencia %} · ref {{ co.referencia }}{% endif %}{% if co.incluye_asesor %} · incluye parte del asesor{% endif %}</div>
+      {% if co.nota %}<div class="muted">{{ co.nota }}</div>{% endif %}
+      {% for a in adj_cobro.get(co.id, []) %}<a href="/comisiones/{{ c.id }}/adjuntos/com_cobro/{{ co.id }}/{{ a.id }}" target="_blank" rel="noopener">Comprobante: {{ a.nombre }}</a> {% endfor %}
+      {% if co.estado == 'en_transito' %}
+      <details class="com-det"><summary class="btn-sum">Llegó a For Rent</summary>
+        <form class="grid" method="post" action="/comisiones/{{ c.id }}/cobros/{{ co.id }}/llegada" enctype="multipart/form-data">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <div><label>Llegó por <select name="canal"><option value="zelle_tara">Zelle de Tara</option><option value="bancamiga_maritza">Bancamiga Bs (Maritza)</option></select></label></div>
+          <div><label>Emisor del Zelle <input name="emisor" maxlength="120" placeholder="Quién lo envió"></label></div>
+          <div><label>Referencia <input name="referencia" maxlength="80"></label></div>
+          <div><label>Fecha <input type="date" name="fecha" value="{{ hoy }}"></label></div>
+          <div class="wide"><label>Comprobante <input type="file" name="comprobante" accept="{{ ACC }}" required></label></div>
+          <div><button type="submit">Registrar llegada</button></div>
+        </form>
+      </details>
+      {% endif %}
+    </li>
+  {% endfor %}
+  </ul>{% endif %}
+  {% if c.codigo and c.estado_clave != 'pagada' %}
+  <details class="sec com-det"{% if err %} open{% endif %}><summary class="btn-sum">+ Registrar cobro</summary>
+    <form class="grid com-cobro" method="post" action="/comisiones/{{ c.id }}/cobros" enctype="multipart/form-data" style="margin-top:10px">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <div class="wide"><p class="muted">Suma estricta: el cobro debe ser exacto lo que falta de la cuota; si no cuadra, no se guarda.</p><label>Canal (solo oficiales)
+        <select name="canal" required data-canal>
+          {% for k, v in canales.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}
+        </select></label></div>
+      <div><label>Cuota <select name="cuota_n">{% for cu in c.cuotas if cu.estado != 'cobrada' %}<option value="{{ cu.n }}">Cuota {{ cu.n }} · {{ usd(cu.monto) }}{% if cu.cobrado %} (faltan {{ usd(cu.monto - cu.cobrado) }}){% endif %}</option>{% endfor %}</select></label></div>
+      <div><label>Fecha <input type="date" name="fecha" value="{{ hoy }}" required></label></div>
+      <div data-solo="usd"><label>Monto US$ <input name="monto_usd" inputmode="decimal" placeholder="2187,50"></label></div>
+      <div data-solo="bs" hidden><label>Monto Bs <input name="monto_bs" inputmode="decimal"></label></div>
+      <div data-solo="bs" hidden><label>Tasa BCV del día (Bs/US$) <input name="tasa_bcv" inputmode="decimal"></label></div>
+      <div data-solo="zelle"><label>Emisor del Zelle <input name="emisor" maxlength="120" placeholder="Nombre de quien envía (p. ej. un tercero)"></label></div>
+      <div><label>Referencia <input name="referencia" maxlength="80"></label></div>
+      <div class="wide"><label class="chk"><input type="checkbox" name="incluye_asesor" value="1" data-incl> Incluye la parte del asesor (crea un pago pendiente al asesor)</label></div>
+      <div data-solo="incl" hidden><label>Monto para el asesor US$ (debe ser el de la planilla) <input name="monto_asesor" inputmode="decimal" placeholder="Según la planilla"></label></div>
+      <div class="wide" data-solo="comp"><label>Comprobante (obligatorio salvo efectivo en tránsito) <input type="file" name="comprobante" accept="{{ ACC }}"></label></div>
+      <div class="wide"><label>Nota <textarea name="nota" maxlength="400" rows="2"></textarea></label></div>
+      <div><button type="submit">Guardar cobro</button></div>
+    </form>
+  </details>
+  {% endif %}
+</section>
+
+<section class="sec">
+  <h2>Pagos (salidas a cada persona)</h2>
+  {% if not c.pagos %}<div class="empty">No hay pagos registrados en la app.</div>{% else %}
+  <ul class="com-movs">
+  {% for p in c.pagos %}
+    <li>
+      <div class="cu-cab"><b>{{ p.beneficiario or '—' }} · {{ usd(p.monto_usd) }}</b><span class="pill{{ ' asig' if p.estado == 'pagado' else '' }}">{{ 'Pagado' if p.estado == 'pagado' else 'Por pagar' }}</span></div>
+      {% if p.estado == 'pagado' %}<div class="muted">{{ p.canal_txt }} · {{ p.fecha_fmt }}{% if p.referencia %} · ref {{ p.referencia }}{% endif %}{% if p.monto_bs %} · {{ bs(p.monto_bs) }}{% endif %}</div>{% endif %}
+      {% for a in adj_pago.get(p.id, []) %}<a href="/comisiones/{{ c.id }}/adjuntos/com_pago/{{ p.id }}/{{ a.id }}" target="_blank" rel="noopener">Comprobante: {{ a.nombre }}</a> {% endfor %}
+      {% if p.estado == 'pendiente' and es_admin %}
+      <details class="com-det"><summary class="btn-sum">Pagar y subir comprobante</summary>
+        <form class="grid" method="post" action="/comisiones/{{ c.id }}/pagos/{{ p.id }}/pagar" enctype="multipart/form-data">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <div><label>Canal <select name="canal">{% for k, v in canales_pago.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label></div>
+          <div><label>Fecha <input type="date" name="fecha" value="{{ hoy }}" required></label></div>
+          <div><label>Referencia <input name="referencia" maxlength="80"></label></div>
+          <div><label>Tasa BCV (si fue en Bs) <input name="tasa_bcv" inputmode="decimal"></label></div>
+          <div><label>Monto Bs (si fue en Bs) <input name="monto_bs" inputmode="decimal"></label></div>
+          <div class="wide"><label>Comprobante <input type="file" name="comprobante" accept="{{ ACC }}" required></label></div>
+          <div><button type="submit">Marcar pagado</button></div>
+        </form>
+      </details>
+      {% elif p.estado == 'pendiente' %}<div class="muted">Lo cierra Presidencia al pagar, con el comprobante.</div>{% endif %}
+    </li>
+  {% endfor %}
+  </ul>{% endif %}
+</section>
+
+<section class="sec">
+  <h2>Planilla y comprobantes</h2>
+  {% if adj_planilla %}
+  <ul class="adj-list">{% for a in adj_planilla %}<li><a href="/comisiones/{{ c.id }}/adjuntos/comision/{{ c.id }}/{{ a.id }}" target="_blank" rel="noopener">{{ a.nombre }}</a><span class="adj-meta">{{ a.tam_fmt }} · {{ a.mime_corto }}</span><a class="adj-dl" href="/comisiones/{{ c.id }}/adjuntos/comision/{{ c.id }}/{{ a.id }}?dl=1">Descargar</a></li>{% endfor %}</ul>
+  {% else %}<div class="empty">Sin PDF de planilla.</div>{% endif %}
+  {% if c.comprobante_hist %}<p class="com-obs"><b>Comprobante (historial):</b><br>{{ c.comprobante_hist|replace('\n', '<br>'|safe) }}</p>{% endif %}
+  {% if c.cuadrado_presidencia %}<p class="com-obs"><b>Cuadrado por Presidencia (28-nov-2026).</b> José revisó el reparto de este cierre y cuadraba.</p>{% endif %}
+  {% if c.observaciones %}<p class="com-obs"><b>Observaciones:</b><br>{{ c.observaciones|replace('\n', '<br>'|safe) }}</p>{% endif %}
+</section>
+<script>
+(function(){
+  var f = document.querySelector('form.com-cobro'); if (!f) return;
+  var sel = f.querySelector('[data-canal]'), inc = f.querySelector('[data-incl]');
+  function upd(){
+    var v = sel.value;
+    f.querySelectorAll('[data-solo]').forEach(function(el){
+      var k = el.getAttribute('data-solo');
+      el.hidden = (k === 'bs' && v !== 'bancamiga_maritza') || (k === 'usd' && v === 'bancamiga_maritza') ||
+                  (k === 'zelle' && v !== 'zelle_tara') || (k === 'incl' && !inc.checked) || (k === 'comp' && v === 'efectivo_lider');
+    });
+  }
+  sel.addEventListener('change', upd); inc.addEventListener('change', upd); upd();
+})();
+</script>
+{% endblock %}

@@ -6,9 +6,7 @@
 {% set cool_hide_greet=true %}
 {% block title %}Módulos{% endblock %}
 {% block body %}
-{% for m in modulos %}
-<details class="sec mod" id="mod-{{ m.key }}">
-  <summary class="mod-sum mod-cool-sum tono-mod-{{ m.key }}">
+{% macro mod_cabeza(m) -%}
     <span class="mod-cool-ico" aria-hidden="true">{{ icon(m.icon) }}</span>
     <span class="mod-cool-txt">
       <b>{{ m.n }}. {{ m.titulo }}</b>
@@ -16,6 +14,18 @@
     </span>
     <img class="mod-cool-img" src="{{ static_v('mod-' ~ m.key ~ '.webp') }}" alt="" width="160" height="160">
     <span class="mod-cool-flecha" aria-hidden="true">{{ icon('chev') }}</span>
+{%- endmacro %}
+{% for m in modulos %}
+{% if m.href %}
+<div class="sec mod mod-directo" id="mod-{{ m.key }}">
+  <a class="mod-sum mod-cool-sum tono-mod-{{ m.key }}" href="{{ m.href }}">
+    {{ mod_cabeza(m) }}
+  </a>
+</div>
+{% else %}
+<details class="sec mod" id="mod-{{ m.key }}">
+  <summary class="mod-sum mod-cool-sum tono-mod-{{ m.key }}">
+    {{ mod_cabeza(m) }}
   </summary>
   <div class="cards mod-cards">
   {% for sct in m.secciones %}
@@ -33,12 +43,13 @@
       </div>
     </details>
     {% elif sct.href %}
-    <a class="card" href="{{ sct.href }}"><h2>{{ sct.label }}</h2>{% if sct.nota %}<p>{{ sct.nota }}</p>{% endif %}</a>
+    <a class="card mod-inv-row" href="{{ sct.href }}"><span class="mod-group-sum"><span><h2>{{ sct.label }}</h2></span></span>{% if sct.nota %}<p>{{ sct.nota }}</p>{% endif %}</a>
     {% else %}
     <div class="card mod-prox" aria-disabled="true"><h2>{{ sct.label }} <span class="pill">En preparación</span></h2>{% if sct.nota %}<p>{{ sct.nota }}</p>{% endif %}</div>
     {% endif %}
   {% endfor %}
   </div>
 </details>
+{% endif %}
 {% endfor %}
 {% endblock %}

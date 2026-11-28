@@ -1,0 +1,423 @@
+"""Módulo «4. Comisiones»: historial, código único, cobros, pagos, alertas y visibilidad por rol."""
+import io
+import json
+import os
+import re
+from datetime import date, timedelta
+
+import comisiones
+from test_bandeja import appmod, cliente, csrf
+from test_ficha_situacion import ANA_OK, _sembrar
+
+PDF = b'%PDF-1.4\n%prueba\n'
+KEY = 'clave-sync-prueba'
+
+FILAS = [
+    {'codigo': 'AT-010', 'asesor': 'Ana Teixeira', 'lider': 'Ana Teixeira', 'tipo': 'Venta', 'inmueble': 'Mayoral Plaza',
+     'precio_operacion': '175000.00', 'fecha_firma': '2026-11-25', 'comision_total': '8750.00', 'monto_forrent': '4375.00',
+     'cuota': '1', 'porcentaje_cuota': '50', 'monto_cuota': '2187.50', 'fecha_pago': '2026-11-24',
+     'estatus': 'Pendiente (por cobrar)', 'asesor_recibe': '1750.00', 'inmobiliaria_recibe': '437.50',
+     'adelanto_descontado': '181.25', 'inmobiliaria_neto': '256.25', 'fuente': 'AT-010_ana_mayoral_plaza.pdf', 'notas': 'Pago 1'},
+    {'codigo': 'AT-010', 'asesor': 'Ana Teixeira', 'lider': 'Ana Teixeira', 'tipo': 'Venta', 'inmueble': 'Mayoral Plaza',
+     'precio_operacion': '175000.00', 'fecha_firma': '2026-11-25', 'comision_total': '8750.00', 'monto_forrent': '4375.00',
+     'cuota': '2', 'porcentaje_cuota': '50', 'monto_cuota': '2187.50', 'fecha_pago': '2026-12-26', 'estatus': 'Pendiente',
+     'fuente': 'AT-010_ana_mayoral_plaza.pdf', 'notas': 'Pago 2'},
+    {'codigo': 'SIN-CODIGO-2', 'asesor': 'Ana Teixeira', 'lider': 'Ana Teixeira', 'tipo': 'Alquiler', 'inmueble': 'La Urbina',
+     'monto_forrent': '1200', 'cuota': '1', 'porcentaje_cuota': '100', 'monto_cuota': '1200.00', 'estatus': 'Pagada',
+     'asesor_recibe': '720.00', 'inmobiliaria_recibe': '-120.00', 'adelanto_descontado': '300.00'},
+    {'codigo': 'CP-004', 'asesor': 'Cristina Paiva', 'lider': '', 'tipo': 'Venta', 'inmueble': 'Maurica', 'monto_forrent': '1450',
+     'cuota': '1', 'porcentaje_cuota': '100', 'monto_cuota': '1450.00', 'estatus': 'Pagada', 'asesor_recibe': '725.00',
+     'inmobiliaria_recibe': '362.50', 'lider_recibe': '362.50', 'fuente': 'CP-004_cristina_maurica_venta.pdf'},
+]
+
+
+def _limpia():
+    for t in ('comisiones', 'comision_cuotas', 'comision_cobros', 'comision_pagos', 'comision_proximos'):
+        appmod.q(f'DELETE FROM {t}')
+    appmod.q("DELETE FROM operacion_adjuntos WHERE tipo IN ('comision','com_cobro','com_pago')")
+
+
+def _importar(monkeypatch, filas=FILAS):
+    monkeypatch.setenv('PORTAL_SYNC_KEY', KEY)
+    import base64
+    r = appmod.app.test_client().post('/admin/comisiones/import', headers={'X-Portal-Sync-Key': KEY}, json={
+        'rows': filas, 'pdfs': {'AT-010_ana_mayoral_plaza.pdf': base64.b64encode(PDF).decode(),
+                                'CP-004_cristina_maurica_venta.pdf': base64.b64encode(PDF).decode()}})
+    assert r.status_code == 200, r.get_data(as_text=True)
+    return r.get_json()
+
+
+def _id(codigo):
+    return appmod.q('SELECT id FROM comisiones WHERE codigo=%s', (codigo,), fetch=True)[0]['id']
+
+
+def test_importa_historial_idempotente_y_con_pdf(monkeypatch):
+    _limpia()
+    r = _importar(monkeypatch)
+    assert r['creadas'] == ['AT-010', 'SIN-CODIGO-2', 'CP-004']
+    assert r['estado'] == {'comisiones': 3, 'cuotas': 4, 'planillas_pdf': 2}
+    assert _importar(monkeypatch)['saltadas'] == ['AT-010', 'SIN-CODIGO-2', 'CP-004']
+    assert appmod.app.test_client().post('/admin/comisiones/import', json={'rows': FILAS}).status_code == 403
+
+
+def test_estado_y_alertas_at010(monkeypatch):
+    _limpia()
+    _importar(monkeypatch)
+    c = comisiones.calcular(comisiones.cargar(appmod.q, _id('AT-010')), date(2026, 11, 28))
+    assert c['estado'] == 'Pendiente'
+    tipos = [a[0] for a in c['alertas']]
+    assert 'vencida' in tipos and 'proxima' not in tipos
+    c2 = comisiones.calcular(comisiones.cargar(appmod.q, _id('AT-010')), date(2026, 12, 23))
+    assert any(a[0] == 'proxima' and 'Cuota 2' in a[1] for a in c2['alertas'])
+    u = comisiones.calcular(comisiones.cargar(appmod.q, _id('SIN-CODIGO-2')), date(2026, 11, 28))
+    assert u['estado'] == 'Pagada' and not any(a[0] == 'reparto' for a in u['alertas'])
+    h = cliente('jose').get('/comisiones').get_data(as_text=True)
+    assert 'Cuota 1 vencida' in h and 'AT-010' in h and 'Reparto que no suma' not in h and 'Alertas' not in h
+
+
+def test_codigo_unico_obligatorio(monkeypatch):
+    _limpia()
+    _importar(monkeypatch)
+    q = appmod.q
+    assert 'obligatorio' in comisiones.validar_codigo(q, '', 'ana')
+    assert 'ya existe' in comisiones.validar_codigo(q, 'at-010', 'ana')
+    assert 'iniciales' in comisiones.validar_codigo(q, 'HG-011', 'ana')
+    assert 'Formato' in comisiones.validar_codigo(q, 'AT-8', 'ana')
+    assert comisiones.validar_codigo(q, 'AT-011', 'ana') == ''
+    assert comisiones.siguiente_codigo(q, 'ana') == 'AT-011'
+    assert comisiones.siguiente_codigo(q, 'antonio') == 'AP-001'
+
+
+def _planilla(slug, **kw):
+    data = {'csrf': csrf(slug), 'asesor': 'cristina', 'codigo': 'CP-005', 'tipo': 'Alquiler', 'inmueble': 'Apto prueba',
+            'monto_forrent': '1000', 'cuota_pct_1': '100', 'cuota_monto_1': '1000', 'cuota_fecha_1': '2026-12-10',
+            'cuota_asesor_1': '500', 'cuota_lider_1': '250', 'cuota_inmob_1': '250',
+            'planilla': (io.BytesIO(PDF), 'planilla.pdf')}
+    data.update(kw)
+    return cliente(slug).post('/comisiones/nueva', data=data, content_type='multipart/form-data')
+
+
+def test_lider_carga_planilla_y_bloquea_duplicado(monkeypatch):
+    _limpia()
+    _importar(monkeypatch)
+    assert cliente('cristina').get('/comisiones/nueva').status_code == 403
+    r = _planilla('ana')
+    assert r.status_code == 302 and '/comisiones/' in r.headers['Location']
+    r2 = _planilla('ana')
+    assert r2.status_code == 400 and 'ya existe' in r2.get_data(as_text=True)
+    r3 = _planilla('ana', codigo='', planilla=(io.BytesIO(PDF), 'p.pdf'))
+    assert r3.status_code == 400 and 'obligatorio' in r3.get_data(as_text=True)
+    r4 = cliente('ana').post('/comisiones/nueva', data={'csrf': csrf('ana'), 'asesor': 'cristina', 'codigo': 'CP-006',
+                                                       'cuota_monto_1': '100'}, content_type='multipart/form-data')
+    assert r4.status_code == 400 and 'PDF' in r4.get_data(as_text=True)
+
+
+def test_asesor_ve_solo_su_parte(monkeypatch):
+    _limpia()
+    _importar(monkeypatch)
+    _planilla('ana')
+    cid = _id('CP-005')
+    h = cliente('cristina').get(f'/comisiones/{cid}').get_data(as_text=True)
+    assert 'Tu comisión' in h and 'US$ 500,00' in h
+    assert 'Líder' not in h and 'US$ 250,00' not in h and 'Inmobiliaria' not in h and 'planilla.pdf' not in h
+    lista = cliente('cristina').get('/comisiones?t=todas').get_data(as_text=True)
+    assert 'CP-005' in lista and 'CP-004' in lista and 'AT-010' not in lista and 'For Rent US$' not in lista
+    assert cliente('cristina').get(f"/comisiones/{_id('AT-010')}").status_code == 403
+    aid = appmod.q("SELECT id FROM operacion_adjuntos WHERE tipo='comision' AND registro_id=%s", (cid,), fetch=True)[0]['id']
+    assert cliente('cristina').get(f'/comisiones/{cid}/adjuntos/comision/{cid}/{aid}').status_code == 403
+    # Líder y Presidencia ven el reparto completo.
+    for slug in ('ana', 'jose'):
+        hl = cliente(slug).get(f'/comisiones/{cid}').get_data(as_text=True)
+        assert 'Líder' in hl and 'US$ 250,00' in hl and 'planilla.pdf' in hl
+    # Otra asesora no la ve.
+    assert cliente('herlinda').get(f'/comisiones/{cid}').status_code == 403
+
+
+def _cobro(slug, cid, **kw):
+    data = {'csrf': csrf(slug), 'canal': 'zelle_tara', 'cuota_n': '1', 'fecha': '2026-11-28', 'monto_usd': '2187,50',
+            'emisor': 'Raimundo', 'referencia': 'ABC123', 'comprobante': (io.BytesIO(PDF), 'zelle.pdf')}
+    data.update(kw)
+    return cliente(slug).post(f'/comisiones/{cid}/cobros', data=data, content_type='multipart/form-data')
+
+
+def test_cobro_pago_y_estados(monkeypatch):
+    _limpia()
+    _importar(monkeypatch)
+    cid = _id('AT-010')
+    # Canal no oficial y comprobante faltante: rechazados.
+    assert 'no+oficial' in _cobro('ana', cid, canal='zelle_jose').headers['Location'] or 'oficial' in _cobro('ana', cid, canal='zelle_jose').headers['Location']
+    r = _cobro('ana', cid, comprobante=(io.BytesIO(b''), ''))
+    assert 'err=' in r.headers['Location']
+    r = _cobro('ana', cid, emisor='')
+    assert 'err=' in r.headers['Location']
+    assert _cobro('cristina', cid).status_code == 403
+    # Zelle de tercero a Tara, con la parte del asesor.
+    r = _cobro('ana', cid, incluye_asesor='1')
+    assert r.headers['Location'].endswith('ok=cobro')
+    c = comisiones.calcular(comisiones.cargar(appmod.q, cid), date(2026, 11, 28))
+    assert c['estado'] == 'Pagada 50 % (resto el 26/12/2026)'
+    assert c['cobros'][0]['emisor'] == 'Raimundo'
+    assert len(c['pagos']) == 1 and c['pagos'][0]['monto_usd'] == 1750.0 and c['pagos'][0]['estado'] == 'pendiente'
+    assert any(a[0] == 'sin_pagar' for a in c['alertas'])
+    pid = c['pagos'][0]['id']
+    # Solo Presidencia cierra el pago, con comprobante.
+    datos = {'canal': 'zelle', 'fecha': '2026-11-28', 'referencia': 'P1', 'comprobante': (io.BytesIO(PDF), 'pago.pdf')}
+    assert cliente('ana').post(f'/comisiones/{cid}/pagos/{pid}/pagar', data={'csrf': csrf('ana'), **datos},
+                               content_type='multipart/form-data').status_code == 403
+    datos['comprobante'] = (io.BytesIO(PDF), 'pago.pdf')
+    r = cliente('jose').post(f'/comisiones/{cid}/pagos/{pid}/pagar', data={'csrf': csrf('jose'), **datos},
+                             content_type='multipart/form-data')
+    assert r.headers['Location'].endswith('ok=pago')
+    c = comisiones.calcular(comisiones.cargar(appmod.q, cid), date(2026, 11, 28), appmod._com_adj(comisiones.cargar(appmod.q, cid)))
+    assert c['pagos'][0]['estado'] == 'pagado'
+    assert not any(a[0] in ('sin_pagar', 'comprobante') for a in c['alertas'])
+
+
+def test_bolivares_y_efectivo_en_transito(monkeypatch):
+    _limpia()
+    _importar(monkeypatch)
+    cid = _id('AT-010')
+    r = _cobro('ana', cid, canal='bancamiga_maritza', monto_usd='', monto_bs='', tasa_bcv='')
+    assert 'err=' in r.headers['Location']
+    # Suma estricta: 1.000.000 Bs a 400 = US$ 2.500 no cuadra con la cuota (2.187,50): no se guarda.
+    r = _cobro('ana', cid, canal='bancamiga_maritza', monto_usd='', monto_bs='1.000.000,00', tasa_bcv='400', emisor='')
+    assert 'no+cuadra' in r.headers['Location'] or 'no%20cuadra' in r.headers['Location']
+    assert not appmod.q('SELECT id FROM comision_cobros WHERE comision_id=%s', (cid,), fetch=True)
+    _cobro('ana', cid, canal='bancamiga_maritza', monto_usd='', monto_bs='875.000,00', tasa_bcv='400', emisor='')
+    co = appmod.q('SELECT * FROM comision_cobros WHERE comision_id=%s', (cid,), fetch=True)[0]
+    assert co['moneda'] == 'VES' and co['monto_bs'] == 875000.0 and co['tasa_bcv'] == 400.0 and co['monto_usd'] == 2187.5
+    appmod.q('DELETE FROM comision_cobros')
+    vieja = (date.today() - timedelta(days=9)).isoformat()
+    _cobro('ana', cid, canal='efectivo_lider', fecha=vieja, emisor='', comprobante=(io.BytesIO(b''), ''))
+    c = comisiones.calcular(comisiones.cargar(appmod.q, cid), date.today())
+    assert c['cuotas'][0]['estado'] == 'en_transito'
+    assert any(a[0] == 'transito' for a in c['alertas'])
+    coid = c['cobros'][0]['id']
+    r = cliente('ana').post(f'/comisiones/{cid}/cobros/{coid}/llegada', data={
+        'csrf': csrf('ana'), 'canal': 'zelle_tara', 'emisor': 'Pedro Pérez', 'fecha': date.today().isoformat(),
+        'comprobante': (io.BytesIO(PDF), 'llegada.pdf')}, content_type='multipart/form-data')
+    assert r.headers['Location'].endswith('ok=llegada')
+    c = comisiones.calcular(comisiones.cargar(appmod.q, cid), date.today())
+    assert c['cuotas'][0]['estado'] == 'cobrada' and not any(a[0] == 'transito' for a in c['alertas'])
+
+
+def test_cierre_desde_ficha_del_cliente(monkeypatch):
+    _limpia()
+    _sembrar()
+    c = cliente('ana')
+    r = c.post(f"/asesor/asignados/{ANA_OK['id']}/cierre", data={
+        'csrf': csrf('ana'), 'volver': '/mis-clientes', 'tipo': 'Venta', 'inmueble': 'Apto X', 'precio': '50000'})
+    assert r.status_code == 302 and 'ok=cierre' in r.headers['Location']
+    row = appmod.q('SELECT * FROM comisiones WHERE cliente_id=%s', (ANA_OK['id'],), fetch=True)[0]
+    assert row['codigo'] is None and row['asesor_slug'] == 'ana'
+    h = c.get(f"/comisiones/{row['id']}").get_data(as_text=True)
+    assert 'Cierre sin planilla' in h and 'Cargar planilla' in h
+    # La ficha del cliente enlaza a la comisión; un segundo cierre no duplica.
+    r2 = c.post(f"/asesor/asignados/{ANA_OK['id']}/cierre", data={'csrf': csrf('ana'), 'tipo': 'Venta'})
+    assert r2.headers['Location'].endswith(f"/comisiones/{row['id']}")
+    assert cliente('herlinda').post(f"/asesor/asignados/{ANA_OK['id']}/cierre",
+                                    data={'csrf': csrf('herlinda'), 'tipo': 'Venta'}).status_code == 403
+
+
+def test_modulo_comisiones_en_menu():
+    """«4. Comisiones» va directo a /comisiones, sin submenú; «+ Cargar planilla» vive en la página."""
+    for slug in ('cristina', 'ana', 'jose'):
+        h = cliente(slug).get('/modulos').get_data(as_text=True)
+        main = re.search(r'<main.*?</main>', h, re.S).group(0)
+        assert 'href="/comisiones"' in main and 'href="/comisiones/nueva"' not in main, slug
+        assert 'Mis Comisiones' not in main and 'Cargar planilla' not in main, slug
+        nav = re.search(r'<nav class="bottomnav".*?</nav>', h, re.S).group(0)
+        assert '/comisiones/nueva' not in nav and 'Cargar planilla' not in nav, slug
+    assert 'href="/comisiones/nueva"' in cliente('ana').get('/comisiones').get_data(as_text=True)
+    assert 'href="/comisiones/nueva"' not in cliente('cristina').get('/comisiones').get_data(as_text=True)
+
+
+def test_historial_sin_alerta_de_reparto(monkeypatch):
+    """Historial: Presidencia lo cuadró (28-nov). Sin alerta «Reparto que no suma»; queda la observación."""
+    _limpia()
+    _importar(monkeypatch)
+    u = comisiones.calcular(comisiones.cargar(appmod.q, _id('SIN-CODIGO-2')), date(2026, 11, 28))
+    assert not any(a[0] == 'reparto' for a in u['alertas']) and u['cuadrado_presidencia']
+    h = cliente('jose').get('/comisiones').get_data(as_text=True)
+    assert 'Reparto que no suma' not in h and 'Cuota 1 vencida' in h and 'AT-010' in h
+    hd = cliente('jose').get(f"/comisiones/{_id('SIN-CODIGO-2')}").get_data(as_text=True)
+    assert 'Cuadrado por Presidencia (28-nov-2026)' in hd and 'El reparto suma' not in hd
+
+
+def test_suma_estricta_planilla_y_cobro(monkeypatch):
+    _limpia()
+    _importar(monkeypatch)
+    r = _planilla('ana', cuota_inmob_1='249.99')
+    assert r.status_code == 400 and 'Debe cuadrar exacto' in r.get_data(as_text=True)
+    assert not appmod.q("SELECT id FROM comisiones WHERE codigo='CP-005'", fetch=True)
+    r = _planilla('ana', monto_forrent='1200', planilla=(io.BytesIO(PDF), 'p.pdf'))
+    assert r.status_code == 400 and 'parte de For Rent' in r.get_data(as_text=True)
+    r = _planilla('ana', cuota_asesor_1='', cuota_lider_1='', cuota_inmob_1='', planilla=(io.BytesIO(PDF), 'p.pdf'))
+    assert r.status_code == 400 and 'indica el reparto' in r.get_data(as_text=True)
+    assert _planilla('ana', planilla=(io.BytesIO(PDF), 'p.pdf')).status_code == 302
+    cid = _id('AT-010')
+    r = _cobro('ana', cid, monto_usd='2000')
+    assert 'no+cuadra' in r.headers['Location'] or 'no%20cuadra' in r.headers['Location']
+    r = _cobro('ana', cid, incluye_asesor='1', monto_asesor='1700')
+    assert 'err=' in r.headers['Location']
+    assert not appmod.q('SELECT id FROM comision_cobros WHERE comision_id=%s', (cid,), fetch=True)
+    assert _cobro('ana', cid).headers['Location'].endswith('ok=cobro')
+    r = _cobro('ana', cid)  # la cuota 1 ya está cubierta
+    assert 'err=' in r.headers['Location']
+
+
+def test_cierre_admin_sin_montos(monkeypatch):
+    _limpia()
+    monkeypatch.setenv('PORTAL_SYNC_KEY', KEY)
+    body = {'cliente_id': 'wilmer_torres_20261118', 'cliente': 'Wilmer Torres', 'asesor_slug': 'ana', 'tipo': 'Alquiler',
+            'inmueble': 'Casa en Urb. La Campiña', 'fecha_reserva': '2026-11-28'}
+    c = appmod.app.test_client()
+    assert c.post('/admin/comisiones/cierre', json=body).status_code == 403
+    r = c.post('/admin/comisiones/cierre', headers={'X-Portal-Sync-Key': KEY}, json=body).get_json()
+    assert r['creada'] is True
+    assert c.post('/admin/comisiones/cierre', headers={'X-Portal-Sync-Key': KEY}, json=body).get_json()['creada'] is False
+    x = comisiones.calcular(comisiones.cargar(appmod.q, r['id']), date(2026, 11, 28))
+    assert x['estado'] == 'Cierre sin planilla' and any(a[0] == 'sin_planilla' for a in x['alertas'])
+    assert x['precio'] is None and x['comision_total'] is None and not x['cuotas']
+    h = cliente('ana').get('/comisiones?t=abiertas').get_data(as_text=True)
+    assert 'Casa en Urb. La Campiña' in h and 'Cierre sin planilla' in h
+
+
+def _sembrar_proximos(monkeypatch):
+    monkeypatch.setenv('PORTAL_SYNC_KEY', KEY)
+    body = {'proximos': [
+        {'asesor_slug': 'herlinda', 'cliente_id': 'Kx4QMclCt5pawPsXqEnQ', 'cliente': 'Leidy Repillosa',
+         'tipo': 'Alquiler', 'inmueble': 'Res. Jin Yang, Colinas de Bello Monte', 'fecha_prevista': '2026-12-04',
+         'nota': 'Se corrió desde el 29-nov-2026. Aún no está firmado.'},
+        {'asesor_slug': 'cristina', 'cliente_id': 'DfRNCt0PmB0aHdbhynDO', 'cliente': 'Maite Pineda Forgione',
+         'tipo': 'Venta', 'inmueble': 'Wasi 10476142 — Apartamento en Santa Mónica', 'fecha_prevista': '2026-12-01'},
+    ]}
+    c = appmod.app.test_client()
+    assert c.post('/admin/comisiones/proximos', json=body).status_code == 403
+    r = c.post('/admin/comisiones/proximos', headers={'X-Portal-Sync-Key': KEY}, json=body).get_json()
+    assert r['ok'] and len(r['creadas']) == 2
+    r2 = c.post('/admin/comisiones/proximos', headers={'X-Portal-Sync-Key': KEY}, json=body).get_json()
+    assert r2['creadas'] == [] and r2['actualizadas'] == r['creadas']
+    return r['creadas']
+
+
+def _seccion(h, titulo, siguiente):
+    i = h.index(f'<h2>{titulo}</h2>')
+    j = h.index(siguiente, i) if siguiente else len(h)
+    return h[i:j]
+
+
+def test_agenda_pendiente_y_lo_que_viene(monkeypatch):
+    """José 28-nov 1:56 PM: dos secciones separadas y sin bloque de Alertas."""
+    _limpia()
+    _importar(monkeypatch)
+    body = {'cliente_id': 'wilmer_torres_20261118', 'cliente': 'Wilmer Torres', 'asesor_slug': 'ana',
+            'tipo': 'Alquiler', 'inmueble': 'Casa en Urb. La Campiña', 'fecha_reserva': '2026-11-28'}
+    monkeypatch.setenv('PORTAL_SYNC_KEY', KEY)
+    wr = appmod.app.test_client().post('/admin/comisiones/cierre', headers={'X-Portal-Sync-Key': KEY}, json=body).get_json()
+    assert wr['creada'] is True
+    _sembrar_proximos(monkeypatch)
+    monkeypatch.setattr(appmod, '_hoy_caracas', lambda: date(2026, 11, 28))
+
+    h = cliente('jose').get('/comisiones').get_data(as_text=True)
+    assert 'Pendiente y lo que viene' not in h and 'Alertas' not in h and 'com-al-list' not in h
+    assert h.index('<h2>Pendiente</h2>') < h.index('<h2>Lo que viene</h2>') < h.index('class="tabs"')
+    pend = _seccion(h, 'Pendiente', '<h2>Lo que viene</h2>')
+    viene = _seccion(h, 'Lo que viene', 'class="tabs"')
+    # Pendiente: cuota 1 vencida AT-010 y Wilmer sin planilla
+    assert 'Cuota 1 vencida' in pend and '24 nov 2026' in pend and 'Vencida' in pend and 'US$ 2.187,50' in pend
+    assert 'Wilmer Torres' in pend and 'Cierre sin planilla' in pend and 'monto sin definir' in pend
+    assert 'Cuota 2' not in pend and 'Maite' not in pend and 'Leidy' not in pend
+    # Lo que viene: cuota 2 26-dic, Maite 1-dic (Cristina), Leidy 4-dic (Herlinda), agrupado y por fecha
+    assert 'Cuota 2' in viene and '26 dic 2026' in viene
+    assert 'Maite Pineda Forgione' in viene and '1 dic 2026' in viene and 'Próximo cierre' in viene
+    assert 'Leidy Repillosa' in viene and 'Jin Yang' in viene and '4 dic 2026' in viene and '29-nov' in viene
+    assert 'Wilmer' not in viene and 'Cuota 1' not in viene
+    assert viene.index('Cristina Paiva') < viene.index('Herlinda Guerrero') < viene.index('Ana Teixeira')
+    # Sin duplicados: cada punto una sola vez en la página de agenda
+    assert h.count('Cuota 1 vencida') == 1 and h.count('Wilmer Torres.') == 1
+    assert 'Reparto que no suma' not in h and 'alerta' not in h.split('class="tabs"')[1]
+
+    # Ana (líder) ve lo de su equipo; Cristina solo lo suyo y sin montos de la cuota
+    ha = cliente('ana').get('/comisiones').get_data(as_text=True)
+    assert 'Mayoral' in ha and 'Wilmer Torres' in ha and 'Leidy Repillosa' in ha and 'Maite Pineda' in ha
+    hc = cliente('cristina').get('/comisiones').get_data(as_text=True)
+    assert 'Maite Pineda Forgione' in _seccion(hc, 'Lo que viene', 'class="tabs"')
+    assert 'Wilmer Torres' not in hc and 'Leidy Repillosa' not in hc and 'AT-010' not in hc
+    assert 'Ya se firmó' not in hc and 'Registrar próximo cierre' not in hc
+    hh = cliente('herlinda').get('/comisiones').get_data(as_text=True)
+    assert 'Leidy Repillosa' in hh and 'Maite Pineda' not in hh and 'AT-010' not in hh
+
+
+def test_agenda_regla_de_fechas():
+    """Hoy o antes → Pendiente; futuro → Lo que viene; cierre firmado sin planilla → Pendiente."""
+    hoy = date(2026, 11, 28)
+    c = {'id': 1, 'codigo': 'AT-010', 'asesor_slug': 'ana', 'asesor_nombre': 'Ana', 'inmueble': 'X',
+         'estado_clave': 'pendiente', 'alertas': [],
+         'cuotas': [{'n': 1, 'estado': 'pendiente', 'fecha_prevista': '2026-11-28', 'monto': 10, 'asesor_monto': 4},
+                    {'n': 2, 'estado': 'pendiente', 'fecha_prevista': '2026-11-29', 'monto': 10, 'asesor_monto': 4},
+                    {'n': 3, 'estado': 'cobrada', 'fecha_prevista': '2026-11-01', 'monto': 10}]}
+    w = {'id': 2, 'codigo': None, 'asesor_slug': 'ana', 'asesor_nombre': 'Ana', 'inmueble': 'Y', 'cliente': 'W',
+         'estado_clave': 'sin_planilla', 'fecha_reserva': '2026-12-15', 'cuotas': [], 'alertas': []}
+    prox = [{'id': 9, 'estado': 'proximo', 'asesor_slug': 'cristina', 'asesor_nombre': 'Cristina',
+             'fecha_prevista': '2026-11-28', 'cliente': 'Hoy'},
+            {'id': 10, 'estado': 'proximo', 'asesor_slug': 'cristina', 'asesor_nombre': 'Cristina',
+             'fecha_prevista': '2026-12-01', 'cliente': 'Futuro'}]
+    pend, viene = comisiones.agenda([c, w], prox, hoy)
+    flat = lambda g: [(p['kind'], p.get('cuota_n'), p.get('cliente')) for x in g for p in x['puntos']]
+    fp, fv = flat(pend), flat(viene)
+    assert ('cuota', 1, '') in fp and ('sin_planilla', None, 'W') in fp and ('proximo_cierre', None, 'Hoy') in fp
+    assert ('cuota', 2, '') in fv and ('proximo_cierre', None, 'Futuro') in fv
+    assert not any(k == 'cuota' and n == 3 for k, n, _ in fp + fv)
+    txt = [p['txt'] for x in pend for p in x['puntos'] if p['kind'] == 'cuota'][0]
+    assert 'vence hoy' in txt and 'US$ 10,00' in txt
+    # Vista del asesor: su parte, nunca el monto de la cuota
+    pend_a, _ = comisiones.agenda([c], [], hoy, asesor='ana')
+    ta = pend_a[0]['puntos'][0]['txt']
+    assert 'tu parte US$ 4,00' in ta and 'US$ 10,00' not in ta
+
+
+def test_proximo_se_edita_y_se_convierte_en_comision(monkeypatch):
+    _limpia()
+    monkeypatch.setenv('PORTAL_SYNC_KEY', KEY)
+    pids = _sembrar_proximos(monkeypatch)
+    # pids order follows the payload: herlinda, cristina
+    pid_m = None
+    for r in appmod.q("SELECT id, cliente FROM comision_proximos WHERE estado='proximo'", fetch=True):
+        if r['cliente'] == 'Maite Pineda Forgione':
+            pid_m = r['id']
+    assert pid_m
+    # Editar fecha
+    r = cliente('jose').post(f'/comisiones/proximos/{pid_m}', data={
+        'csrf': csrf('jose'), 'asesor_slug': 'cristina', 'tipo': 'Venta',
+        'cliente': 'Maite Pineda Forgione', 'cliente_id': 'DfRNCt0PmB0aHdbhynDO',
+        'inmueble': 'Wasi 10476142', 'fecha_prevista': '2026-12-02', 'nota': 'Nueva fecha'})
+    assert r.status_code == 302 and 'ok=proximo' in r.headers['Location']
+    row = appmod.q('SELECT * FROM comision_proximos WHERE id=%s', (pid_m,), fetch=True)[0]
+    assert row['fecha_prevista'] == '2026-12-02' and 'Nueva fecha' in (row['nota'] or '')
+    # Convertir al firmar: comisión sin montos
+    r = cliente('jose').post(f'/comisiones/proximos/{pid_m}/cierre', data={'csrf': csrf('jose')})
+    assert r.status_code == 302 and '/comisiones/' in r.headers['Location']
+    nid = int(r.headers['Location'].rsplit('/', 1)[-1].split('?')[0])
+    x = comisiones.calcular(comisiones.cargar(appmod.q, nid), date(2026, 11, 28))
+    assert x['estado'] == 'Cierre sin planilla' and x['cliente'] == 'Maite Pineda Forgione'
+    assert x['precio'] is None and x['comision_total'] is None and not x['cuotas']
+    assert x['inmueble'] == 'Wasi 10476142' and x['asesor_slug'] == 'cristina'
+    st = appmod.q('SELECT estado, comision_id FROM comision_proximos WHERE id=%s', (pid_m,), fetch=True)[0]
+    assert st['estado'] == 'convertido' and st['comision_id'] == nid
+    h = cliente('jose').get('/comisiones').get_data(as_text=True)
+    assert 'Maite Pineda Forgione' in h and 'Cierre sin planilla' in h
+    # Ya no aparece como próximo cierre (el de Maite); Leidy sí
+    assert 'Se corrió desde el 29-nov' in h
+    # El ítem de Maite en la agenda ahora es cierre sin planilla, no "Próximo cierre" junto a Wasi en un próximo
+    assert h.count('Próximo cierre') == 1
+
+
+def test_detalle_sin_bloque_de_alertas(monkeypatch):
+    _limpia()
+    _importar(monkeypatch)
+    cid = _id('AT-010')
+    h = cliente('jose').get(f'/comisiones/{cid}').get_data(as_text=True)
+    assert 'com-al-list' not in h and 'Cuota vencida' not in h and 'Pendiente' in h
+    hc = cliente('ana').get(f'/comisiones/{cid}').get_data(as_text=True)
+    assert 'com-al-list' not in hc

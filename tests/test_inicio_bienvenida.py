@@ -135,3 +135,31 @@ def test_inicio_mercadeo_e_inventario_tambien_saludan():
     assert 'inicio-equipo.webp' in main
     assert 'Tu resumen' not in main
     assert _botones(_bottomnav(html)) == ['Inicio', 'Inmuebles', 'Por revisar', 'Más']
+
+
+def test_rotulo_de_rol_usa_el_genero_del_saludo():
+    """Antonio es Asesor, no Asesora; las mujeres siguen como Asesora; Líder/Presidencia no cambian."""
+    import app as appmod
+    for slug in appmod._SALUDO_BIENVENIDA:
+        a = appmod.portal_lib.asesor_by_user(slug) or {}
+        if a.get('role') == 'asesor':
+            assert appmod._rol_label('asesor', slug) == 'Asesora', slug
+    assert appmod._rol_label('asesor', 'antonio') == 'Asesor'
+    assert appmod._rol_label('asesor', 'jose') == 'Asesor'
+    assert appmod._rol_label('lider', 'ana') == 'Líder comercial'
+    assert appmod._rol_label('admin', 'luz') == 'Presidencia'
+    # Todo asesor del portal: rótulo coherente con «bienvenido/bienvenida».
+    for a in appmod.portal_lib.asesores_meta():
+        if a.get('role') == 'asesor':
+            esp = 'Asesora' if a['user'] in appmod._SALUDO_BIENVENIDA else 'Asesor'
+            assert appmod._rol_label('asesor', a['user']) == esp
+    html = cliente('antonio').get('/').get_data(as_text=True)
+    assert 'Hola, Antonio · Asesor</span>' in html and 'Asesora</span>' not in html
+    html = cliente('herlinda').get('/').get_data(as_text=True)
+    assert 'Hola, Herlinda · Asesora</span>' in html
+    # «Viendo como Antonio» desde la cuenta de Presidencia.
+    from test_bandeja import csrf
+    c = cliente('jose')
+    c.post('/ver-como', data={'asesora': 'antonio', 'csrf': csrf('jose')})
+    h = c.get('/portal').get_data(as_text=True)
+    assert 'Viendo como Antonio' in h and 'Hola, Antonio · Asesor</span>' in h

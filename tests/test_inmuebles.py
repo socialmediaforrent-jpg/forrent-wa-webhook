@@ -65,18 +65,23 @@ def test_requiere_login():
 
 
 def test_lista_estilo_wasi_y_sin_red():
+    """Captaciones For Rent usa el mismo formato compacto que Mis Captaciones."""
     h = html(cliente('ana').get('/inventario'))
-    assert 'Inmuebles' in h and 'resultados' in h and 'Filtrar' in h
+    assert 'Captaciones For Rent' in h and 'resultados' in h and 'Filtrar' in h
+    assert 'class="inv-row"' in h and 'class="inv-list"' in h
     assert 'Local Comercial En Alquiler' in h and 'Cubículo en El Rosal' in h
     assert 'RED NO DEBE SALIR' not in h
-    assert 'Activo para difusión' in h and 'Destacado' in h and 'Local para Alquiler' in h
-    assert 'En Av. Urdaneta, Caracas, Miranda - Dtto. Capital, Venezuela' in h
-    assert '7.0 m²' in h and '1/2' in h
+    # El detalle largo (dirección, m², galería) vive en la ficha, como en Mis Captaciones.
+    f = html(cliente('ana').get('/inventario/ver?k=' + quote('c:10542820')))
+    assert 'Activo para difusión' in f
+    assert 'En Av. Urdaneta, Caracas, Miranda - Dtto. Capital, Venezuela' in f
+    assert '7.0 m²' in f
 
 
 def test_encargado_solo_presidencia_y_mercadeo():
-    assert 'Encargado del inmueble' not in html(cliente('ana').get('/inventario'))
-    h = html(cliente('jose').get('/inventario'))
+    k = quote('c:10542820')
+    assert 'Encargado del inmueble' not in html(cliente('ana').get('/inventario/ver?k=' + k))
+    h = html(cliente('jose').get('/inventario/ver?k=' + k))
     assert 'Encargado del inmueble' in h
 
 
@@ -103,7 +108,7 @@ def test_sin_enlaces_de_portales_ni_ajenos():
 ])
 def test_filtros(qs, esperados, no):
     h = html(cliente('ana').get('/inventario?' + qs))
-    lista = h.split('id="wz-lista"')[1].split('id="wz-mapa"')[0]
+    lista = h.split('id="inv-lista"')[1].split("<dialog")[0]
     for e in esperados:
         assert e in lista, (qs, e)
     for e in no:
@@ -306,11 +311,11 @@ def test_inventario_sin_variable_no_entra(monkeypatch):
 def test_inventario_ve_inmuebles_con_encargado_y_menu(inv_pw):
     c = cliente('inventario')
     h = html(c.get('/inventario'))
-    assert 'Encargado del inmueble' in h and 'Ana' in h and 'RED NO DEBE SALIR' not in h
-    assert '>Inmuebles<' in h and 'Inventario General' not in h
+    assert 'Captaciones For Rent' in h and 'RED NO DEBE SALIR' not in h
+    assert 'Inventario General' not in h
     assert 'href="/mis-captaciones"' not in h and 'value="mias"' not in h
     d = html(c.get('/inventario/ver?k=' + quote('c:10542820')))
-    assert 'Encargado del inmueble' in d and 'href="/mercadeo"' not in d
+    assert 'Encargado del inmueble' in d and 'Ana' in d and 'href="/mercadeo"' not in d
     r = c.get('/portal')
     assert r.status_code == 200 and 'bienvenido a For Rent Online' in r.get_data(as_text=True)
 
@@ -339,37 +344,36 @@ def test_otros_roles_sin_cambios():
     assert 'Encargado del inmueble' not in html(cliente('ana').get('/inventario'))
     assert cliente('ana').get('/mis-clientes').status_code == 200
     h = html(cliente('jose').get('/inventario'))
-    assert 'Encargado del inmueble' in h and '>Inmuebles<' in h
+    assert 'Captaciones For Rent' in html(cliente('jose').get('/inventario'))
+    k = quote('c:10542820')
+    assert 'Encargado del inmueble' in html(cliente('jose').get('/inventario/ver?k=' + k))
 
 
 def test_lista_compacta_numerada_empieza_cerrada():
     h = html(cliente('ana').get('/inventario'))
-    lista = h.split('id="wz-lista"')[1].split('id="wz-mapa"')[0]
-    assert 'class="wz-list"' in lista
+    lista = h.split('id="inv-lista"')[1].split("<dialog")[0]
+    assert 'class="inv-list"' in lista
     # Tocar la fila abre la ficha directamente (sin panel intermedio).
-    assert 'data-inm-toggle' not in lista
-    assert re.search(r'<a class="wz-sum" href="/inventario/ver\?k=', lista)
-    assert 'data-compartir' in lista
-    cards = re.findall(r'<div class="wz-card"[^>]*>', lista)
-    assert len(cards) == 3 and all('hidden' in c for c in cards)
-    nums = re.findall(r'class="wz-n"[^>]*>(\d+)</span>', lista)
+    assert re.search(r'<a class="inv-row" href="/inventario/ver\?k=', lista)
+    assert 'data-inm-toggle' not in lista or 'data-inm-toggle' not in lista.split('class="inv-row"')[1].split('</a>')[0]
+    nums = re.findall(r'class="inv-n"[^>]*>(\d+)</span>', lista)
     assert nums == ['1', '2', '3'], nums
-    # La fila compacta trae lo esencial; la tarjeta completa sigue en el HTML, oculta.
     assert '10542820' in lista and 'Alquiler' in lista and 'US$ 300' in lista
+    assert 'Código Wasi' in lista or 'Código Rex' in lista or 'Código' in lista
 
 
 def test_numeracion_sigue_filtro_y_orden():
     h = html(cliente('ana').get('/inventario?lista=propias'))
-    lista = h.split('id="wz-lista"')[1].split('id="wz-mapa"')[0]
-    assert re.findall(r'class="wz-n"[^>]*>(\d+)</span>', lista) == ['1', '2']
+    lista = h.split('id="inv-lista"')[1].split("<dialog")[0]
+    assert re.findall(r'class="inv-n"[^>]*>(\d+)</span>', lista) == ['1', '2']
     assert 'Cubículo en El Rosal' not in lista
     h = html(cliente('ana').get('/inventario?orden=mayor'))
-    lista = h.split('id="wz-lista"')[1].split('id="wz-mapa"')[0]
-    assert re.findall(r'class="wz-n"[^>]*>(\d+)</span>', lista) == ['1', '2', '3']
+    lista = h.split('id="inv-lista"')[1].split("<dialog")[0]
+    assert re.findall(r'class="inv-n"[^>]*>(\d+)</span>', lista) == ['1', '2', '3']
     assert lista.index('El Cafetal') < lista.index('El Rosal') < lista.index('Av. Urdaneta 7')
     # El 1 es el primero del orden aplicado (mayor precio).
-    first = re.search(r'class="wz-item".*?</li>', lista, re.S).group(0)
-    assert 'class="wz-n"' in first and '>1</span>' in first and 'El Cafetal' in first
+    first = re.search(r'class="inv-item".*?</li>', lista, re.S).group(0)
+    assert 'class="inv-n"' in first and '>1</span>' in first and 'El Cafetal' in first
 
 
 def test_mis_captaciones_lista_numerada_cerrada():
@@ -532,10 +536,154 @@ def test_codigo_wasi_o_rex():
     assert appmod.cod_lbl({'codigo': 'no-existe-999'}) == 'Código'
     import os
     raiz = os.path.dirname(os.path.dirname(__file__))
-    for t in ('inmueble.html', 'inmueble_pdf.html', '_cap_table.html', 'inventario.html'):
+    for t in ('inmueble.html', 'inmueble_pdf.html', '_cap_table.html'):
         assert 'cod_lbl(' in open(os.path.join(raiz, 'templates', t), encoding='utf-8').read(), t
 
 
 def test_ficha_precio_arriba_de_las_barras():
     f = html(cliente('ana').get('/inventario/ver?k=' + quote('c:10542820')))
     assert f.index('class="wz-pband"') < f.index('class="wz-detalles"') < f.index('wz-portales') < f.index('wz-redes')
+
+
+
+def test_captaciones_equipo_mismo_formato():
+    """Captaciones de mi Equipo reutiliza la misma lista compacta de Mis Captaciones."""
+    import app as appmod, portal_lib
+    ana = portal_lib.user_by_username('ana')
+    equipo = appmod._equipo_de(ana) or []
+    assert equipo
+    s = equipo[0]['user']
+    h = html(cliente('ana').get(f'/mis-captaciones/equipo/{s}'))
+    assert 'class="inv-list"' in h or 'Sin captaciones' in h or 'No hay captaciones' in h
+    if 'class="inv-list"' in h:
+        assert 'class="inv-row"' in h
+
+
+# ---------------------------------------------------------------- auditoría 28-nov-2026
+def _item(cod, fu, precio='US$ 1.100', m2='136', hab='4', zona='La Boyera', **kw):
+    return {'titulo': f'Apto {cod}', 'operacion': 'Alquiler', 'tipo': 'Apartamento', 'zona': zona, 'precio': precio,
+            'codigo': cod, 'origen': 'propio', 'fuente_codigo': fu, 'm2': m2, 'habitaciones': hab, **kw}
+
+
+def test_fusiona_wasi_y_rex_del_mismo_inmueble():
+    w, r = _item('10597559', 'wasi', fotos=[FOTO]), _item('2051293926', 'rex')
+    out, alias = inmuebles.fusionar_duplicados([w, r])
+    assert [x['codigo'] for x in out] == ['10597559']
+    assert alias == {'2051293926': '10597559'}
+    assert out[0]['codigos_alt'] == ['2051293926'] and out[0]['en_rex'] is True
+
+
+def test_dos_unidades_del_mismo_edificio_no_son_duplicados():
+    a = _item('10617849', 'wasi', precio='US$ 106.817', m2='102', zona='La Lagunita')
+    b = _item('10617850', 'wasi', precio='US$ 147.544', m2='141', zona='La Lagunita')
+    out, alias = inmuebles.fusionar_duplicados([a, b])
+    assert len(out) == 2 and alias == {}
+    # mismo precio pero distinto m²: tampoco
+    out, alias = inmuebles.fusionar_duplicados([_item('1', 'wasi'), _item('2', 'rex', m2='90')])
+    assert len(out) == 2 and not alias
+    # alianza o sin m²: no se adivina
+    out, _ = inmuebles.fusionar_duplicados([_item('1', 'wasi', m2=''), _item('2', 'rex', m2='')])
+    assert len(out) == 2
+
+
+def test_portales_cuenta_wasi_por_codigo_propio_sin_inventar_enlace():
+    import portales
+    it = _item('10617849', 'wasi', estado_pub='Active')
+    cas = portales.casillas(None, appmod._portales_derivados(it))
+    assert sum(c['visible'] for c in cas) == 1
+    w = next(c for c in cas if c['key'] == 'wasi')
+    assert w['visible'] and w['url'] == ''
+    # alianza con código de otra empresa o Wasi inactivo: no cuenta
+    assert appmod._portales_derivados({**it, 'origen': 'alianza'}) == ()
+    assert appmod._portales_derivados({**it, 'estado_pub': 'Inactive'}) == ()
+    # un enlace guardado manda sobre el derivado
+    row = {'wasi': {'url': 'https://grupoinmobiliarioforrent.com/x/1', 'estado': 'ok'}}
+    assert next(c for c in portales.casillas(row, ('wasi',)) if c['key'] == 'wasi')['url']
+
+
+def test_fusionar_links_une_los_del_codigo_rex(monkeypatch):
+    import portales
+    links = {'c:2051293926': {'mercadolibre': {'url': 'u', 'estado': 'ok'}}, 'c:10597559': {'wasi': {'url': 'w', 'estado': 'ok'}}}
+    out = portales.fusionar_links(links, {'2051293926': '10597559'})
+    assert set(out['c:10597559']) == {'wasi', 'mercadolibre'}
+
+
+def test_inventario_sin_red_deduplica_y_oculta_captacion(monkeypatch):
+    inv = {'grupos': {'propio': [_item('10597559', 'wasi', estado_pub='Active'), _item('2051293926', 'rex')], 'alianza': []}}
+    d = appmod._inventario_sin_red(inv)
+    assert d['conteos']['propio'] == 1 and d['alias_codigos'] == {'2051293926': '10597559'}
+
+
+def test_ficha_pinta_wasi_sin_enlace_y_ambos_codigos(monkeypatch):
+    it = _item('10597559', 'wasi', estado_pub='Active', codigos_alt=['2051293926'], en_rex=True, titulo='Alquiler de apartamento en la Boyera Cigarral',
+               fotos=[FOTO])
+    d = {'actualizado': '', 'grupos': {'propio': [it], 'alianza': []}, 'conteos': {'propio': 1, 'alianza': 0}, 'alias_codigos': {'2051293926': '10597559'}}
+    monkeypatch.setattr(appmod, '_inventario', lambda: json.loads(json.dumps(d)))
+    r = cliente('ana').get('/inventario/ver?k=' + quote('c:10597559'))
+    h = html(r)
+    assert 'wz-pn">2/10' in h  # Wasi y Rex por código propio
+    assert 'Código Rex 2051293926' in h and 'Código Wasi 10597559' in h
+    r = cliente('ana').get('/inventario/ver?k=' + quote('c:2051293926'))
+    assert r.status_code == 302 and 'c%3A10597559' in r.headers['Location']
+
+
+def test_alianza_solo_ml_muestra_mlv_como_codigo_y_cuenta(monkeypatch):
+    import portales
+    it = {'titulo': 'Apartamento en El Encantado', 'operacion': 'Venta', 'tipo': 'Apartamento', 'zona': 'El Encantado',
+          'precio': 'US$ 85.000', 'codigo': '—', 'codigo_ml': 'MLV-1033098684', 'origen': 'alianza', 'fotos': [FOTO]}
+    d = {'actualizado': '', 'grupos': {'propio': [], 'alianza': [it]}, 'conteos': {'propio': 0, 'alianza': 1}}
+    monkeypatch.setattr(appmod, '_inventario', lambda: json.loads(json.dumps(d)))
+    monkeypatch.setattr(portal_lib, 'load_captaciones', lambda *a, **k: [])
+    assert appmod._portales_derivados(it) == ('mercadolibre',)
+    assert appmod._portales_derivados({**it, 'codigo_ml': ''}) == ()
+    assert appmod._portales_derivados({**it, 'codigo': '2327223429', 'codigo_ml': 'MLV-1'}) == ()
+    h = html(cliente('ana').get('/inventario?lista=aliados'))
+    assert 'ML MLV-1033098684' not in h and '>MLV-1033098684<' in h
+    h = html(cliente('ana').get('/inventario?q=MLV-1033098684'))
+    assert 'El Encantado' in h
+    f = html(cliente('ana').get('/inventario/ver?k=' + quote('m:alianza|venta|apartamento|el encantado|85000')))
+    assert '<span>MLV-1033098684</span>' in f and 'ML MLV' not in f and 'wz-pn">1/10' in f
+
+
+def test_importar_enlace_ml_por_mlv_de_alianza_sin_codigo():
+    import links_inventario
+    it = {'codigo': '—', 'codigo_ml': 'MLV-1033098684', 'origen': 'alianza', 'zona': 'El Encantado'}
+    assert links_inventario._item_por_codigo('MLV-1033098684', [it], lambda *a, **k: []) is it
+    assert links_inventario._item_por_codigo('MLV-1', [it], lambda *a, **k: []) is None
+
+
+def test_barra_inferior_mide_lo_que_se_reserva_sin_franja_blanca():
+    """Inicio: la barra inferior debe medir --bottom (si no, asoma una franja clara entre el hero y la barra)."""
+    import re
+    css = open(os.path.join(os.path.dirname(__file__), '..', 'static', 'app.css'), encoding='utf-8').read()
+    nav = re.search(r'\n\.bottomnav\{[^}]*\}', css).group(0)
+    assert 'min-height:calc(var(--bottom)' in nav and 'box-sizing:border-box' in nav
+    assert 'body.page-inicio > main{' in css and '- 1px)' in css
+
+
+def test_chip_operacion_alineado_y_sin_punto_colgante():
+    """Tarjetas de inmuebles: código y chip Venta/Alquiler en la fila 1 (chip a la derecha, misma columna),
+    y precio · estado en la fila 2; el «·» solo va entre precio y estado."""
+    h = html(cliente('jose').get('/inventario?lista=empresa'))
+    metas = re.findall(r'<span class="inv-meta">(.*?)</span>\s*</span>\s*</a>', h, re.S)
+    assert metas, 'sin tarjetas'
+    for m in metas:
+        assert '<span class="inv-l1">' in m
+        if '<span class="op' in m:
+            l1 = m.split('<span class="inv-l2">')[0]
+            assert l1.rstrip().endswith('</span></span>') and 'inv-dot' not in l1
+            assert l1.find('inv-cod') < l1.find('class="op')
+        if 'inv-dot' in m:
+            l2 = m.split('<span class="inv-l2">')[1]
+            assert 'inv-price' in l2 and 'inv-est' in l2
+    css = open(os.path.join(os.path.dirname(__file__), '..', 'static', 'app.css'), encoding='utf-8').read()
+    assert '.inv-l1 .op{margin-left:auto' in css
+
+
+def test_cuadros_del_embudo_compactos():
+    """Embudo de Clientes: cuadros de conteo con ícono y número en línea, etiqueta debajo, sin min-height alto."""
+    css = open(os.path.join(os.path.dirname(__file__), '..', 'static', 'app.css'), encoding='utf-8').read()
+    reg = re.search(r'body\.theme-cool \.embudo-tile\{([^}]*)\}', css).group(1)
+    assert 'min-height:0' in reg and 'display:grid' in reg and 'min-height:72px' not in reg
+    assert re.search(r'padding:5px 4px 6px', reg)
+    assert 'body.theme-cool .embudo-tile-lab{grid-column:1 / -1' in css

@@ -154,10 +154,45 @@
             <label class="cf-fld" data-x="motivo" hidden><span>Detalle</span>
               <select name="motivo"><option value="">— Detalle —</option>{% for m in (motivos or []) %}<option>{{ m }}</option>{% endfor %}</select></label>
             <label class="cf-fld"><span>Comentario</span><textarea name="comentario" maxlength="2000" rows="3" placeholder="Comentario o detalles…"></textarea></label>
-            <p class="cf-nota" data-x="solo" hidden>«Reserva firmada» se registra en el Sistema de Clientes porque pide el documento.</p>
+            <p class="cf-nota" data-x="solo" hidden>«Reserva firmada»: usa «Registrar cierre» más abajo; crea la comisión.</p>
             <button type="submit" class="btn cf-guardar">Guardar</button>
             {% if modo_prueba %}<p class="cf-nota">Copia de prueba: no se envía al Sistema de Clientes.</p>{% endif %}
           </form>
+        </div>
+        {% endif %}
+
+        {% if c.ofertas %}
+        <div class="cf-sec cf-ofertas">
+          <h3>Ofertas</h3>
+          <ul class="adj-list">
+          {% for o in c.ofertas %}
+            <li><a href="/ofertas/{{ o.id }}">Oferta {{ 'enviada' if o.tipo=='realizada' else 'recibida' }}</a>
+              <span class="adj-meta">{{ o.fecha or 'sin fecha' }}{% if o.inmueble %} · {{ o.inmueble }}{% endif %}{% if o.monto %} · {{ o.monto }}{% endif %}</span></li>
+          {% endfor %}
+          </ul>
+        </div>
+        {% endif %}
+
+        {% if c.puede_situacion and csrf %}
+        <div class="cf-sec cf-cierre">
+          <h3>Cierre y comisión</h3>
+          {% if c.comision_id %}
+          <p><a class="btn" href="/comisiones/{{ c.comision_id }}">Ver la comisión de este cierre</a></p>
+          {% else %}
+          <details><summary class="btn-sum">Registrar cierre</summary>
+          <form class="cf-form" method="post" action="/asesor/asignados/{{ c.id|urlencode }}/cierre">
+            <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="volver" value="{{ volver }}">
+            <label class="cf-fld"><span>Operación</span><select name="tipo" required><option value="">—</option><option>Venta</option><option>Alquiler</option></select></label>
+            <label class="cf-fld"><span>Inmueble</span><input name="inmueble" maxlength="200" value="{{ c.resumen_corto or '' }}"></label>
+            <label class="cf-fld"><span>Precio o canon US$</span><input name="precio" inputmode="decimal"></label>
+            <label class="cf-fld"><span>Fecha de reserva</span><input type="date" name="fecha_reserva"></label>
+            <label class="cf-fld"><span>Fecha de firma</span><input type="date" name="fecha_firma"></label>
+            <label class="cf-fld"><span>Nota</span><textarea name="nota" maxlength="400" rows="2"></textarea></label>
+            <p class="cf-nota">Crea la comisión en «4. Comisiones». Tu líder carga la planilla con el código único y el PDF.</p>
+            <button type="submit" class="btn cf-guardar">Registrar cierre</button>
+          </form>
+          </details>
+          {% endif %}
         </div>
         {% endif %}
 

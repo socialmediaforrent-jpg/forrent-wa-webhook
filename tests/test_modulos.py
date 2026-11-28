@@ -36,8 +36,10 @@ def test_mas_sin_redundancia_con_modulos():
     sheet_j = _sheet(cliente('jose').get('/modulos').get_data(as_text=True))
     for href in ('/mis-clientes', '/inventario', '/mis-inmuebles', '/inventario/cola',
                  '/mi-equipo', '/mis-captaciones', '/mercadeo',
-                 '/ofertas', '/cierres', '/admin/actividades', '/clientes-propios', '/visitas'):
+                 '/ofertas', '/reservas', '/cierres', '/clientes-propios', '/visitas'):
         assert f'href="{href}"' not in nav_j, href
+    # Actividades ya no está en el módulo 3; vive en Más (no es duplicado).
+    assert 'href="/admin/actividades"' in sheet_j
     # Planificador solo en Más, para rol admin (José y Luz). No se repite en Módulos.
     assert 'href="/mercadeo/planificador"' in sheet_j
     assert 'href="/mercadeo/planificador"' in _sheet(cliente('luz').get('/modulos').get_data(as_text=True))
@@ -50,9 +52,10 @@ def test_mas_sin_redundancia_con_modulos():
     nav_a = _bottomnav(cliente('ana').get('/modulos').get_data(as_text=True))
     sheet_a = _sheet(cliente('ana').get('/modulos').get_data(as_text=True))
     for href in ('/mis-clientes', '/visitas', '/inventario', '/mis-captaciones',
-                 '/mis-inmuebles', '/ofertas', '/cierres', '/actividades',
+                 '/mis-inmuebles', '/ofertas', '/reservas', '/cierres',
                  '/mi-equipo', '/clientes-propios', '/mercadeo'):
         assert f'href="{href}"' not in nav_a, href
+    assert 'href="/actividades"' in sheet_a
     assert 'href="/perfil"' in sheet_a
     assert 'href="/aprobaciones"' in sheet_a
     assert 'href="/mercadeo/planificador"' not in sheet_a
@@ -61,8 +64,9 @@ def test_mas_sin_redundancia_con_modulos():
     nav_h = _bottomnav(cliente('herlinda').get('/modulos').get_data(as_text=True))
     sheet_h = _sheet(cliente('herlinda').get('/modulos').get_data(as_text=True))
     for href in ('/mis-clientes', '/visitas', '/inventario', '/mis-captaciones',
-                 '/mis-inmuebles', '/ofertas', '/cierres', '/actividades', '/mercadeo'):
+                 '/mis-inmuebles', '/ofertas', '/reservas', '/cierres', '/mercadeo'):
         assert f'href="{href}"' not in nav_h, href
+    assert 'href="/actividades"' in sheet_h
     assert 'href="/perfil"' in sheet_h
     assert 'href="/aprobaciones"' not in sheet_h
     assert 'href="/mercadeo/planificador"' not in sheet_h
@@ -76,7 +80,7 @@ def test_mas_sin_redundancia_con_modulos():
 
 def test_cinco_modulos_sin_numeros():
     h = cliente('ana').get('/modulos').get_data(as_text=True)
-    for t in ('1. Inventario', '2. Clientes', '3. Operaciones', '4. Comisiones', '5. Rendimiento'):
+    for t in ('1. Inventario', '2. Clientes', '3. Ofertas', '4. Comisiones', '5. Rendimiento'):
         assert t in h, t
     main = re.search(r'<main.*?</main>', h, re.S).group(0)
     # Las secciones en preparación no muestran cifras.
@@ -95,9 +99,14 @@ def test_modulos_salen_contraidos():
     for slug in ('jose', 'ana', 'herlinda'):
         h = cliente(slug).get('/modulos').get_data(as_text=True)
         bloques = re.findall(r'<details class="sec mod"[^>]*>', h)
-        assert len(bloques) == 5, (slug, bloques)
-        keys = re.findall(r'<details class="sec mod" id="mod-([^"]+)"\s*>', h)
+        # Ofertas y Comisiones van directo, sin desplegable (José, 28-nov 2:43 PM / 1:57 PM).
+        assert len(bloques) == 3, (slug, bloques)
+        keys = re.findall(r'<(?:details|div) class="sec mod(?: mod-directo)?" id="mod-([^"]+)"\s*>', h)
         assert keys == esperados, (slug, keys)
+        assert '<div class="sec mod mod-directo" id="mod-comisiones">' in h
+        assert '<div class="sec mod mod-directo" id="mod-operaciones">' in h
+        assert re.search(r'<a class="mod-sum mod-cool-sum tono-mod-comisiones" href="/comisiones">', h)
+        assert re.search(r'<a class="mod-sum mod-cool-sum tono-mod-operaciones" href="/ofertas">', h)
         for tag in bloques:
             assert not re.search(r'(?:^|\s)open(?:\s|=|/|>|$)', tag), (slug, tag)
         # Esta pantalla no abre un módulo por hash ni guarda cuál quedó abierto.
@@ -118,26 +127,26 @@ def test_captaciones_agrupadas():
         assert 'Mis Captaciones ›' not in main and 'Captaciones For Rent ›' not in main
         assert not re.search(r'<details class="card mod-group"[^>]*\sopen', main)
         assert re.search(
-            r'<a class="card" href="/mis-captaciones">\s*<h2>Mis Captaciones</h2>\s*<p>Propios, Alianza y Todos\. Los portales de cada uno están en su ficha\.</p>',
+            r'<a class="card mod-inv-row" href="/mis-captaciones">\s*<span class="mod-group-sum">\s*<span>\s*<h2>Mis Captaciones</h2>',
             main, re.S), slug
+        assert 'Propios, Alianza y Todos' not in main
         inv = _sec_inventario(main)
         grupos = re.findall(
             r'<details class="card mod-group">\s*<summary class="mod-group-sum">\s*<span>\s*<h2>([^<]+)</h2>(.*?)</details>',
             inv, re.S)
         labels = [g[0] for g in grupos]
-        assert labels[0] == 'Captaciones de mi Equipo' and labels[-1] == 'Captaciones For Rent', (slug, labels)
-        fr = dict(grupos)['Captaciones For Rent']
-        assert re.search(r'<h3>Inmuebles</h3>', fr)
-        assert not re.search(r'<h3>Mercadeo', fr)
-        assert re.search(r'<h3>Estadísticas', fr)
-        assert 'En preparación' in fr
-        assert 'Llega en la etapa 8, solo con datos reales.' in fr
-        mc_card = re.search(r'<a class="card" href="/mis-captaciones">.*?</a>', main, re.S).group(0)
+        # Captaciones For Rent ya no es desplegable: abre directo /inventario (José, 28-nov).
+        assert 'Captaciones For Rent' not in labels, (slug, labels)
+        assert labels[0] == 'Captaciones de mi Equipo' or not labels, (slug, labels)
+        assert re.search(
+            r'<a class="card mod-inv-row" href="/inventario">\s*<span class="mod-group-sum">\s*<span>\s*<h2>Captaciones For Rent</h2>',
+            main, re.S), slug
+        assert '<h3>Inmuebles</h3>' not in main
+        assert 'Todo el inventario de For Rent' not in main
+        assert 'href="/mercadeo"' not in main
+        assert not re.search(r'<h3>Estadísticas', main)
+        mc_card = re.search(r'<a class="card mod-inv-row" href="/mis-captaciones">.*?</a>', main, re.S).group(0)
         assert 'Estadísticas' not in mc_card
-        assert '<h3>Inmuebles</h3>' not in inv.split('Captaciones For Rent')[0]
-        assert 'href="/mercadeo"' not in main.split('Captaciones For Rent')[0]
-        assert 'href="/inventario"' in fr
-        assert not re.search(r'href="/mercadeo', fr)
         assert 'Cargar inmueble' not in main
         assert 'href="/mis-inmuebles"' not in main
         assert 'href="/mercadeo/planificador"' not in main
@@ -281,8 +290,9 @@ def test_grupos_inventario_compactos():
     bloque = css.split('body.page-modulos .mod-group-sum{', 1)[1].split('}', 1)[0]
     assert 'min-height:28px' in bloque
     assert 'padding:4px 8px' in bloque
-    assert 'body.page-modulos .mod-group{padding:0}' in css
+    assert 'padding:0;min-height:0;border:1px solid #eceef2' in css
     assert 'body.page-modulos .mod-sub{min-height:0;padding:3px 8px' in css
+    assert '.card.mod-inv-row' in css
     assert 'body.page-modulos .mod-sub h3{font-size:12.5px' in css
     pbloq = css.split('body.page-modulos .mod-sub p{', 1)[1].split('}', 1)[0]
     assert 'font-size:10.5px' in pbloq
@@ -369,3 +379,149 @@ def test_captaciones_de_asesor_misma_vista():
     # Atrás desde la ficha del asesor cae a la lista del equipo.
     assert _atras(h) and _atras(h).group(1) == '/mis-captaciones/equipo'
     assert _atras(lh) and _atras(lh).group(1) == '/modulos'
+
+
+def test_mis_clientes_sin_cuadros_de_colores():
+    """Mis Clientes: los 4 cuadros de arriba quedan ocultos; las filas del embudo siguen."""
+    from pathlib import Path
+    h = cliente('ana').get('/mis-clientes').get_data(as_text=True)
+    assert '<div class="cool-kpis" aria-label="Resumen del embudo" hidden>' in h
+    assert 'embudo-fase' in h and 'Nuevas Asignaciones' in h
+    css = (Path(__file__).resolve().parents[1] / 'static/app.css').read_text()
+    assert '.cool-kpis[hidden]{display:none!important}' in css.replace(' ', '')
+
+
+def test_clientes_de_mi_equipo():
+    """Líder: «Clientes de Mi Equipo» lista su equipo real; cada asesor abre sus clientes en solo lectura."""
+    import portal_lib
+    h = cliente('ana').get('/modulos').get_data(as_text=True)
+    assert 'Clientes de Mi Equipo' in h and 'Clientes del equipo' not in h
+    r = cliente('ana').get('/mis-clientes/equipo')
+    assert r.status_code == 200
+    lst = r.get_data(as_text=True)
+    ana = portal_lib.user_by_username('ana')
+    equipo = appmod._equipo_de(ana) or []
+    assert equipo, 'Ana debería tener equipo en los datos de prueba'
+    for m in equipo:
+        assert f'/mis-clientes/equipo/{m["user"]}' in lst
+    s = equipo[0]['user']
+    v = cliente('ana').get(f'/mis-clientes/equipo/{s}').get_data(as_text=True)
+    assert 'Clientes de ' in v and 'Atrás a Clientes de Mi Equipo' in v
+    assert 'action="/asesor/clientes"' not in v and '/estatus"' not in v and '/situacion"' not in v
+    # Nadie ve clientes de alguien fuera de su equipo; una asesora no ve la sección.
+    otros = [a['user'] for a in portal_lib.asesores_meta() if a['user'] not in {m['user'] for m in equipo} | {'ana'}]
+    if otros:
+        assert cliente('ana').get(f'/mis-clientes/equipo/{otros[0]}').status_code in (403, 404)
+
+
+
+
+def _sec_clientes(html):
+    m = re.search(r'2\. Clientes.*?(?=3\. Ofertas|$)', html, re.S)
+    assert m, 'no aparece la tarjeta Clientes'
+    return m.group(0)
+
+
+def test_clientes_sin_seguimiento_ni_estadisticas():
+    """Seguimiento y Estadística(s) se ocultan del menú; el seguimiento sigue en Mis Clientes."""
+    for slug in ('jose', 'ana', 'herlinda', 'antonio'):
+        h = cliente(slug).get('/modulos').get_data(as_text=True)
+        cli = _sec_clientes(h)
+        assert '>Seguimiento<' not in cli and 'Seguimiento' not in cli
+        assert 'Estadísticas de Clientes' not in cli
+        assert 'Llega en la etapa 6.' not in h
+        assert 'Llega en la etapa 3.' not in h
+        # Estadísticas también sale de Inventario (Captaciones For Rent) y Comisiones.
+        inv = re.search(r'1\. Inventario.*?(?=2\. Clientes|$)', h, re.S).group(0)
+        assert not re.search(r'<h3>Estadísticas', inv)
+        assert 'Estadísticas de Comisiones' not in h
+        assert 'Llega en la etapa 8, solo con datos reales.' not in h
+        assert 'Llega en la etapa 5.' not in h
+        # No reaparece en Más.
+        nav = _bottomnav(h)
+        assert 'Seguimiento' not in nav and 'Estadísticas' not in nav
+        # Mis Clientes: solo el título, mismo chrome que Clientes de Mi Equipo / Mis Captaciones.
+        mc = re.search(r'<a class="card mod-inv-row" href="/mis-clientes">.*?</a>', h, re.S)
+        assert mc, slug
+        card = mc.group(0)
+        assert 'Embudo y listas por fase de tus clientes.' not in card
+        assert '<p>' not in card
+        assert re.search(
+            r'<a class="card mod-inv-row" href="/mis-clientes">\s*<span class="mod-group-sum">\s*<span>\s*<h2>Mis Clientes</h2>',
+            card, re.S), slug
+        if slug in ('ana', 'jose'):
+            # Líder ve Clientes de Mi Equipo; admin ve Clientes propios. Ambos son fila título.
+            if slug == 'ana':
+                eq = re.search(r'<a class="card mod-inv-row" href="/mis-clientes/equipo">.*?</a>', h, re.S)
+                assert eq and '<p>' not in eq.group(0)
+            # Descripción de la tarjeta de Clientes sigue coherente (seguimiento en cada cliente).
+        assert 'Tu embudo comercial y el seguimiento de cada cliente.' in h
+        # El sistema de clientes y el seguimiento dentro de cada ficha siguen.
+        r = cliente(slug).get('/mis-clientes')
+        assert r.status_code == 200, slug
+        body = r.get_data(as_text=True)
+        assert 'Mis Clientes' in body
+        assert 'cli-ficha' in body or 'Embudo' in body or 'cool-kpi' in body or 'En Proceso' in body
+
+
+def test_modulo_ofertas_va_directo_a_todas():
+    """«3. Ofertas» (José, 28-nov 2:43 PM): va directo a /ofertas con Todas marcada; sin submenú."""
+    for slug in ('jose', 'ana', 'herlinda', 'cristina'):
+        h = cliente(slug).get('/modulos').get_data(as_text=True)
+        assert '3. Ofertas' in h and 'Consulta tus ofertas enviadas y las que recibiste.' in h
+        assert '3. Operaciones' not in h
+        assert 'Ofertas, reservas y cierres.' not in h
+        m = re.search(r'<div class="sec mod mod-directo" id="mod-operaciones".*?</div>\s*</div>', h, re.S)
+        assert m, slug
+        ops = m.group(0)
+        assert 'href="/ofertas"' in ops and '3. Ofertas' in ops
+        assert 'href="/ofertas?t=enviadas"' not in ops and 'href="/ofertas?t=recibidas"' not in ops
+        assert '>Enviadas</h2>' not in ops and '>Recibidas</h2>' not in h.split('4. Comisiones')[0]
+        nav = _bottomnav(h)
+        assert 'href="/ofertas"' not in nav and 'href="/reservas"' not in nav and 'href="/cierres"' not in nav
+        assert 'href="/visitas"' not in nav
+        # /ofertas sin parámetro abre Todas; los filtros siguen.
+        ho = cliente(slug).get('/ofertas').get_data(as_text=True)
+        assert 'href="/ofertas?t=todas" class="on"' in ho
+        assert 'href="/ofertas?t=enviadas"' in ho and 'href="/ofertas?t=recibidas"' in ho
+        he = cliente(slug).get('/ofertas?t=enviadas').get_data(as_text=True)
+        assert 'href="/ofertas?t=enviadas" class="on"' in he
+        hr = cliente(slug).get('/ofertas?t=recibidas').get_data(as_text=True)
+        assert 'href="/ofertas?t=recibidas" class="on"' in hr
+        hz = cliente(slug).get('/ofertas?t=realizadas').get_data(as_text=True)
+        assert 'href="/ofertas?t=enviadas" class="on"' in hz
+        assert cliente(slug).get('/reservas').status_code == 200
+        assert cliente(slug).get('/cierres').status_code == 200
+    # Desde el detalle de una oferta se llega a reservas y a comisiones.
+    from test_bandeja import appmod
+    appmod.q("INSERT INTO asesor_ofertas (asesor_slug, tipo, cliente, inmueble, monto, fecha, nota, created_at) VALUES (%s,%s,%s,%s,%s,%s,%s,%s)",
+             ('ana', 'realizada', 'Cliente Link', 'Apto', 'US$ 1', '2026-11-27', '', '2026-11-27T10:00:00'))
+    row = appmod.q('SELECT id FROM asesor_ofertas WHERE cliente=%s', ('Cliente Link',), fetch=True)
+    oid = row[0]['id'] if isinstance(row[0], dict) else row[0][0]
+    det = cliente('ana').get(f'/ofertas/{oid}').get_data(as_text=True)
+    assert 'href="/reservas"' in det and 'href="/comisiones"' in det
+    assert 'Oferta enviada' in det
+    appmod.q('DELETE FROM asesor_ofertas WHERE id=%s', (oid,))
+    # El código de visitas no se borra.
+    r = cliente('ana').get('/visitas')
+    assert r.status_code == 200 and 'Visitas' in r.get_data(as_text=True)
+    hc = cliente('ana').get('/mis-clientes').get_data(as_text=True)
+    assert 'Agendado' in hc and 'En Proceso' in hc
+    inicio = cliente('ana').get('/portal').get_data(as_text=True)
+    assert 'Visitas programadas' not in inicio
+
+
+def test_modulos_tarjetas_misma_caja():
+    """Las 5 tarjetas (con o sin submenú) comparten la misma caja: sin padding extra en details.mod."""
+    from test_bandeja import cliente
+    css = cliente('jose').get('/static/app.css').get_data(as_text=True)
+    bloque = css.split('body.page-modulos .sec.mod{', 1)[1].split('}', 1)[0]
+    assert 'padding:0' in bloque and 'background:transparent' in bloque and 'box-shadow:none' in bloque
+    assert 'width:100%' in bloque
+    sum_bloque = css.split('body.page-modulos .mod-cool-sum{', 1)[1].split('}', 1)[0]
+    assert 'width:100%' in sum_bloque and 'padding:6px 10px' in sum_bloque
+    h = cliente('jose').get('/modulos').get_data(as_text=True)
+    # Destinos no cambian: Ofertas y Comisiones siguen siendo enlaces directos.
+    assert '<div class="sec mod mod-directo" id="mod-operaciones">' in h
+    assert 'href="/ofertas"' in h and 'href="/comisiones"' in h
+    assert len(re.findall(r'<details class="sec mod"', h)) == 3
