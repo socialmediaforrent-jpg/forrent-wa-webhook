@@ -5974,13 +5974,87 @@ def carga_agentiz():
     return Response(_agentiz_feed(), mimetype='application/xml')
 
 
+_FEED_AGENTIZ = 'feed_agentiz.json'
+
+
+def _feed_agentiz_guardado():
+    r = q('SELECT datos FROM portal_datos WHERE nombre = %s', (_FEED_AGENTIZ,), fetch=True) or []
+    if not r:
+        return None
+    d = r[0]['datos']
+    return json.loads(d) if isinstance(d, str) else d
+
+
+def _feed_agentiz_token_ok(t):
+    tok = os.environ.get('AGENTIZ_FEED_TOKEN', '').strip()
+    return bool(tok) and hmac.compare_digest(str(t or '').encode(), tok.encode())
+
+
+def _feed_agentiz_respuesta():
+    d = _feed_agentiz_guardado()
+    if not d or not d.get('xml'):
+        abort(404)
+    resp = Response(d['xml'], mimetype='application/xml')
+    resp.headers['Cache-Control'] = 'private, max-age=300'
+    resp.headers['X-Robots-Tag'] = 'noindex, nofollow'
+    return resp
+
+
 @app.get('/feeds/agentiz.xml')
 def feed_agentiz_publico():
-    """Feed para Agentiz. Apagado si no hay AGENTIZ_FEED_TOKEN; exige ?t=<token>."""
-    tok = os.environ.get('AGENTIZ_FEED_TOKEN', '').strip()
-    if not tok or not hmac.compare_digest(request.args.get('t') or '', tok):
+    """Feed para Agentiz con las propiedades propias de la API de Wasi (lo empuja la caja; ver agentiz_feed.py).
+    Apagado si no hay AGENTIZ_FEED_TOKEN; exige ?t=<token>."""
+    if not _feed_agentiz_token_ok(request.args.get('t')):
         abort(404)
-    return Response(_agentiz_feed(), mimetype='application/xml')
+    return _feed_agentiz_respuesta()
+
+
+@app.get('/feeds/agentiz/<token>.xml')
+def feed_agentiz_publico_ruta(token):
+    """Misma salida con el token en la ruta (por si Agentiz no acepta parámetros en la URL del feed)."""
+    if not _feed_agentiz_token_ok(token):
+        abort(404)
+    return _feed_agentiz_respuesta()
+
+
+@app.post('/admin/feeds/agentiz')
+def feed_agentiz_empujar():
+    """La caja empuja el XML generado desde la API de Wasi. Misma llave que /admin/portal-sync. Valida antes de guardar."""
+    if not os.environ.get('PORTAL_SYNC_KEY'):
+        return jsonify({'error': 'sync no configurado'}), 503
+    if not _sync_key_ok():
+        return jsonify({'error': 'forbidden'}), 403
+    import agentiz_feed
+    body = request.get_json(silent=True) or {}
+    xml = body.get('xml')
+    if not isinstance(xml, str) or len(xml) > 5_000_000:
+        return jsonify({'error': 'falta xml'}), 400
+    errs = agentiz_feed.validar_xml(xml)
+    if errs:
+        return jsonify({'error': 'xml inválido', 'errores': errs[:20]}), 422
+    n = xml.count('<ad>')
+    prev = _feed_agentiz_guardado() or {}
+    if not n or (prev.get('n') and n < int(prev['n']) // 2):
+        return jsonify({'error': f'{n} anuncios contra {prev.get("n")}; rechazado'}), 409
+    act = datetime.now(timezone.utc).isoformat()
+    d = {'xml': xml, 'n': n, 'actualizado': act, 'incluidos': body.get('incluidos') or [], 'omitidos': body.get('omitidos') or []}
+    if IS_PG:
+        q("""INSERT INTO portal_datos (nombre, datos, actualizado) VALUES (%s, %s, %s)
+             ON CONFLICT (nombre) DO UPDATE SET datos = EXCLUDED.datos, actualizado = EXCLUDED.actualizado""", (_FEED_AGENTIZ, d, act))
+    else:
+        q('INSERT OR REPLACE INTO portal_datos (nombre, datos, actualizado) VALUES (%s, %s, %s)', (_FEED_AGENTIZ, d, act))
+    _live_cache['t'] = 0.0
+    return jsonify({'ok': True, 'anuncios': n, 'actualizado': act, 'token_configurado': bool(os.environ.get('AGENTIZ_FEED_TOKEN', '').strip())})
+
+
+@app.get('/admin/feeds/agentiz')
+def feed_agentiz_estado():
+    """Estado del feed (sin el XML) para la caja. Misma llave."""
+    if not _sync_key_ok():
+        return jsonify({'error': 'forbidden'}), 403
+    d = _feed_agentiz_guardado() or {}
+    return jsonify({'anuncios': d.get('n', 0), 'actualizado': d.get('actualizado'), 'incluidos': d.get('incluidos', []),
+                    'omitidos': d.get('omitidos', []), 'token_configurado': bool(os.environ.get('AGENTIZ_FEED_TOKEN', '').strip())})
 
 
 init_db()
