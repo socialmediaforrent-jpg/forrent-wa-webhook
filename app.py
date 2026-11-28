@@ -4649,10 +4649,14 @@ def ofertas():
                 log.exception('crm oferta')
             return redirect(f'/ofertas/{oid}' if oid else f'/ofertas?t={tipo}&ok=1')
     t = request.args.get('t') or 'recibidas'
-    t = 'realizada' if t.startswith('realizada') else 'recibida'
-    regs, ver_asesor = _cargar_regs('asesor_ofertas', u, ' AND tipo=%s', (t,))
+    # «Todas» (José, 28-nov): recibidas y realizadas juntas, con el tipo en cada fila. Mismos permisos.
+    t = 'todas' if t.startswith('toda') else ('realizada' if t.startswith('realizada') else 'recibida')
+    if t == 'todas':
+        regs, ver_asesor = _cargar_regs('asesor_ofertas', u)
+    else:
+        regs, ver_asesor = _cargar_regs('asesor_ofertas', u, ' AND tipo=%s', (t,))
     cli, act = _clientes_estatus(u['user'])
-    de_estatus = [c for c in cli if c['estatus'] in ('Oferta realizada', 'Oferta aceptada')] if t == 'realizada' else []
+    de_estatus = [c for c in cli if c['estatus'] in ('Oferta realizada', 'Oferta aceptada')] if t in ('realizada', 'todas') else []
     return _hdr(render_template('ofertas.html', t=t, regs=regs, de_estatus=de_estatus, act=_fecha_corta(act), err=err,
                                 ok='Oferta registrada.' if request.args.get('ok') == '1' else '', csrf=portal_lib.csrf_token(u),
                                 puede=u['role'] != 'admin', ver_asesor=ver_asesor), 400 if err else 200)

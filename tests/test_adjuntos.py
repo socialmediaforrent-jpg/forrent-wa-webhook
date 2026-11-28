@@ -176,3 +176,23 @@ def test_adjuntos_mime_helper():
     assert adjuntos.mime_de(JPEG) == 'image/jpeg'
     assert adjuntos.mime_de(PNG) == 'image/png'
     assert adjuntos.mime_de(b'hola') is None
+
+
+def test_ofertas_pestana_todas_respeta_permisos():
+    """Ofertas › Todas: recibidas y realizadas juntas con su tipo; cada rol ve lo mismo que en las otras pestañas."""
+    from test_bandeja import appmod, cliente
+    appmod.q('DELETE FROM asesor_ofertas')
+    for slug, tipo, cli in (('herlinda', 'recibida', 'Cliente Rec'), ('herlinda', 'realizada', 'Cliente Rea'),
+                            ('ireida', 'recibida', 'Cliente Miriam')):
+        appmod.q('INSERT INTO asesor_ofertas (asesor_slug, tipo, cliente, inmueble, monto, fecha, nota, created_at) VALUES (%s,%s,%s,%s,%s,%s,%s,%s)',
+                 (slug, tipo, cli, 'Apto', 'US$ 1', '2026-11-27', '', '2026-11-27T10:00:00'))
+    h = cliente('ana').get('/ofertas?t=todas').get_data(as_text=True)
+    assert 'href="/ofertas?t=todas" class="on"' in h
+    assert 'Cliente Rec' in h and 'Cliente Rea' in h and 'Cliente Miriam' not in h
+    assert '>Recibida</span>' in h and '>Realizada</span>' in h
+    assert 'Cliente Rea' not in cliente('ana').get('/ofertas?t=recibidas').get_data(as_text=True)
+    hh = cliente('herlinda').get('/ofertas?t=todas').get_data(as_text=True)
+    assert 'Cliente Rec' in hh and 'Cliente Rea' in hh and 'Cliente Miriam' not in hh
+    hm = cliente('cristina').get('/ofertas?t=todas').get_data(as_text=True)
+    assert 'Cliente Rec' not in hm
+    appmod.q('DELETE FROM asesor_ofertas')
