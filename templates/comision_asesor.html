@@ -13,6 +13,15 @@
     <div><dt>Tu comisión</dt><dd><b>{{ usd(c.asesor_total) if c.asesor_total is not none else 'Por confirmar con tu líder' }}</b></dd></div>
   </dl>
 </section>
+{% if ofertas_rel %}
+<section class="sec"><h2>Oferta de este cliente</h2>
+<ul class="com-movs">
+{% for o in ofertas_rel %}
+  <li><a href="/ofertas/{{ o.id }}"><b>Oferta {{ 'enviada' if o.tipo=='realizada' else 'recibida' }}</b></a>
+    <span class="muted">{{ o.fecha or 'sin fecha' }}{% if o.inmueble %} · {{ o.inmueble }}{% endif %}{% if o.monto %} · {{ o.monto }}{% endif %}</span></li>
+{% endfor %}
+</ul></section>
+{% endif %}
 {% if c.cuotas %}
 <section class="sec"><h2>Tus cuotas</h2>
 <ul class="com-cuotas">

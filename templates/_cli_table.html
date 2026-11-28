@@ -161,6 +161,18 @@
         </div>
         {% endif %}
 
+        {% if c.ofertas %}
+        <div class="cf-sec cf-ofertas">
+          <h3>Ofertas</h3>
+          <ul class="adj-list">
+          {% for o in c.ofertas %}
+            <li><a href="/ofertas/{{ o.id }}">Oferta {{ 'enviada' if o.tipo=='realizada' else 'recibida' }}</a>
+              <span class="adj-meta">{{ o.fecha or 'sin fecha' }}{% if o.inmueble %} · {{ o.inmueble }}{% endif %}{% if o.monto %} · {{ o.monto }}{% endif %}</span></li>
+          {% endfor %}
+          </ul>
+        </div>
+        {% endif %}
+
         {% if c.puede_situacion and csrf %}
         <div class="cf-sec cf-cierre">
           <h3>Cierre y comisión</h3>

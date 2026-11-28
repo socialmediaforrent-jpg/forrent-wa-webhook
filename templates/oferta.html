@@ -3,6 +3,7 @@
 
 <p class="back"><a href="/ofertas?t={{ 'enviadas' if reg.tipo=='realizada' else 'recibidas' }}">← Ofertas</a></p>
 <h1 class="page">Oferta {{ 'enviada' if reg.tipo=='realizada' else 'recibida' }}</h1>
+{% if avanzada %}<p class="alert ok">Este cliente ya avanzó a reserva firmada o cierre: la oferta ya no aparece en la lista de Ofertas.{% if comision_id %} <a href="/comisiones/{{ comision_id }}">Ver la comisión</a>{% endif %}</p>{% endif %}
 <p class="lead">Siguiente paso: <a href="/reservas">Reservas</a> · <a href="/comisiones">Comisiones</a> (cierres).</p>
 {% if ok %}<p class="alert ok">{{ ok }}</p>{% endif %}
 {% if err %}<p class="alert err">{{ err }}</p>{% endif %}

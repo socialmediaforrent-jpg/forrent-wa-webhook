@@ -196,3 +196,86 @@ def test_ofertas_pestana_todas_respeta_permisos():
     hm = cliente('cristina').get('/ofertas?t=todas').get_data(as_text=True)
     assert 'Cliente Rec' not in hm
     appmod.q('DELETE FROM asesor_ofertas')
+
+
+def _oid(r):
+    loc = r.headers.get('Location') or ''
+    assert loc.startswith('/ofertas/'), loc
+    return int(loc.rsplit('/', 1)[-1].split('?')[0])
+
+
+def test_oferta_sale_de_lista_si_hay_comision_pero_sigue_en_detalle_y_comision():
+    """Wilmer (con comisión) sale de /ofertas en todas las pestañas; Erick sigue; el detalle y la comisión enlazan."""
+    from datetime import datetime
+    appmod.q('DELETE FROM asesor_ofertas')
+    appmod.q("DELETE FROM comisiones WHERE cliente IN ('Wilmer Torres', 'Erick Tropiano')")
+    ow = _oid(registrar_oferta('ana', cliente_n='Wilmer Torres', fecha='2026-11-18',
+                               inmueble='Casa en Urb. La Campiña', monto='USD 1.200'))
+    oe = _oid(registrar_oferta('ana', cliente_n='Erick Tropiano', fecha='2026-11-27',
+                               inmueble='Rex JF-AP97 — Apartamento en venta en Sabana Grande', monto='USD 90.000'))
+    appmod.q(
+        'INSERT INTO comisiones (asesor_slug, asesor_nombre, tipo, inmueble, cliente_id, cliente, '
+        'fecha_reserva, created_at) VALUES (%s,%s,%s,%s,%s,%s,%s,%s)',
+        ('ana', 'Ana Teixeira', 'Alquiler', 'Casa en Urb. La Campiña',
+         'wilmer_torres_20261118', 'Wilmer Torres', '2026-11-28', datetime(2026, 11, 28).isoformat()))
+    cid = appmod.q("SELECT id FROM comisiones WHERE cliente_id='wilmer_torres_20261118'", fetch=True)[0]['id']
+    for path in ('/ofertas', '/ofertas?t=todas', '/ofertas?t=enviadas', '/ofertas?t=realizadas', '/ofertas?t=recibidas'):
+        h = cliente('ana').get(path).get_data(as_text=True)
+        assert 'Wilmer Torres' not in h, path
+        if 'recibidas' not in path:
+            assert 'Erick Tropiano' in h, path
+            assert f'/ofertas/{oe}' in h, path
+        assert f'/ofertas/{ow}' not in h, path
+    det = cliente('ana').get(f'/ofertas/{ow}')
+    assert det.status_code == 200
+    hd = det.get_data(as_text=True)
+    assert 'Wilmer Torres' in hd and 'ya no aparece en la lista' in hd
+    assert f'/comisiones/{cid}' in hd
+    hc = cliente('ana').get(f'/comisiones/{cid}').get_data(as_text=True)
+    assert f'/ofertas/{ow}' in hc and 'Oferta enviada' in hc
+    assert 'Erick Tropiano' not in hc
+    appmod.q('DELETE FROM asesor_ofertas')
+    appmod.q("DELETE FROM comisiones WHERE cliente_id='wilmer_torres_20261118'")
+
+
+def test_oferta_sale_de_lista_por_estatus_avanzado_y_aparece_en_ficha():
+    """Si el cliente ya está en Reserva firmada, la oferta sale de /ofertas y se ve en su ficha."""
+    from test_ficha_situacion import _sembrar
+    appmod.q('DELETE FROM asesor_ofertas')
+    _sembrar(extras=[{
+        'id': 'wilmer_ficha', 'nombre': 'Wilmer Torres', 'asesor': 'ana',
+        'estado': 'En proceso', 'situacion': 'Reserva firmada', 'estatus': 'Reserva firmada',
+        'asignado_at': '2026-11-18', 'operacion': 'Alquiler',
+        'inmueble': 'Casa en Urb. La Campiña',
+    }])
+    oid = _oid(registrar_oferta('ana', cliente_n='Wilmer Torres', fecha='2026-11-18',
+                                inmueble='Casa en Urb. La Campiña'))
+    h = cliente('ana').get('/ofertas?t=todas').get_data(as_text=True)
+    assert 'Wilmer Torres' not in h and f'/ofertas/{oid}' not in h
+    hf = cliente('ana').get('/mis-clientes?e=reserva_firmada').get_data(as_text=True)
+    assert 'Wilmer Torres' in hf
+    assert f'href="/ofertas/{oid}"' in hf and 'cf-ofertas' in hf
+    appmod.q('DELETE FROM asesor_ofertas')
+    _sembrar()
+
+
+def test_oferta_de_estatus_sale_si_hay_comision():
+    """«Según estatus del cliente» tampoco lista a quien ya tiene comisión."""
+    from test_ficha_situacion import _sembrar
+    from datetime import datetime
+    appmod.q('DELETE FROM asesor_ofertas')
+    appmod.q("DELETE FROM comisiones WHERE cliente='Cliente En Oferta'")
+    _sembrar(extras=[{
+        'id': 'oferta_estatus', 'nombre': 'Cliente En Oferta', 'asesor': 'ana',
+        'estado': 'En proceso', 'situacion': 'Oferta realizada', 'estatus': 'Oferta realizada',
+        'asignado_at': '2026-11-20',
+    }])
+    h0 = cliente('ana').get('/ofertas?t=todas').get_data(as_text=True)
+    assert 'Cliente En Oferta' in h0
+    appmod.q(
+        'INSERT INTO comisiones (asesor_slug, cliente, inmueble, created_at) VALUES (%s,%s,%s,%s)',
+        ('ana', 'Cliente En Oferta', 'Apto Demo', datetime(2026, 11, 28).isoformat()))
+    h1 = cliente('ana').get('/ofertas?t=todas').get_data(as_text=True)
+    assert 'Cliente En Oferta' not in h1
+    appmod.q("DELETE FROM comisiones WHERE cliente='Cliente En Oferta'")
+    _sembrar()

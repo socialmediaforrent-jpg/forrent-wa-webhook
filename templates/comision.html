@@ -26,6 +26,15 @@
   </dl>
 </section>
 
+{% if ofertas_rel %}
+<section class="sec"><h2>Oferta de este cliente</h2>
+<ul class="com-movs">
+{% for o in ofertas_rel %}
+  <li><a href="/ofertas/{{ o.id }}"><b>Oferta {{ 'enviada' if o.tipo=='realizada' else 'recibida' }}</b></a>
+    <span class="muted">{{ o.fecha or 'sin fecha' }}{% if o.inmueble %} · {{ o.inmueble }}{% endif %}{% if o.monto %} · {{ o.monto }}{% endif %}</span></li>
+{% endfor %}
+</ul></section>
+{% endif %}
 <section class="sec">
   <h2>Cuotas y reparto</h2>
   {% if not c.cuotas %}<div class="empty">Sin cuotas: falta la planilla.</div>{% else %}

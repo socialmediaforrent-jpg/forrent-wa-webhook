@@ -2556,6 +2556,7 @@ def _clientes_ejercicio(user):
             'origen_nota': r.get('origen_nota') or '',
             'busca': _busca(r), 'inmueble': '', 'editable': True,
             'asignado_at': r.get('created_at') or '',
+            'asesor_slug': mine,
         })
     for r in asignados:
         rec = {
@@ -2660,6 +2661,12 @@ def _fichas_clientes(clientes):
         com_de = {r['cliente_id']: r['id'] for r in (q('SELECT id, cliente_id FROM comisiones WHERE cliente_id IS NOT NULL', fetch=True) or [])}
     except Exception:
         com_de = {}
+    of_de = {}
+    try:
+        for r in q('SELECT id, asesor_slug, tipo, cliente, inmueble, monto, fecha FROM asesor_ofertas ORDER BY fecha DESC, id DESC', fetch=True) or []:
+            of_de.setdefault((r.get('asesor_slug') or '', _nombre_clave(r.get('cliente'))), []).append(r)
+    except Exception:
+        log.exception('ofertas en ficha')
     for c in asig:
         cid = c.get('id') or ''
         info = asignacion_info.parse_asignacion({
@@ -2675,6 +2682,7 @@ def _fichas_clientes(clientes):
         c['historial'] = _historial_vista(hist.get(cid))
         c['puede_situacion'] = bool(cid)
         c['comision_id'] = com_de.get(cid)
+        c['ofertas'] = of_de.get((c.get('asesor') or c.get('asesor_slug') or '', _nombre_clave(c.get('nombre'))), [])
         c['estado_actual'] = c.get('estado') if c.get('estado') in estatus_modelo.ESTADOS else ''
         c['situacion_actual'] = c.get('situacion') or ''
         tl = (c.get('tipo_lead') or '').replace('Busqueda', 'Búsqueda')
@@ -4547,6 +4555,71 @@ def _cargar_regs(tabla, user, extra_sql='', extra_args=()):
     return rows, len(slugs) > 1
 
 
+# Ofertas que ya avanzaron (José, 28-nov 2:57 PM): si el cliente llegó a reserva firmada o cierre,
+# o tiene una comisión, la oferta sale de /ofertas (todas las pestañas). No se borra: sigue en la ficha
+# del cliente, en la comisión y en /ofertas/<id>.
+ESTATUS_AVANZADO = frozenset({'Reserva firmada', 'Documento privado', 'Documento notariado',
+                              'Documento registrado', 'Inmueble entregado'})
+
+
+def _nombre_clave(s):
+    return ' '.join(portal_lib.norm(s or '').split())
+
+
+def _clientes_avanzados(slugs):
+    """{(asesor_slug, nombre_clave): comision_id o None} de clientes con reserva firmada, cierre o comisión."""
+    out = {}
+    slugs = [s for s in (slugs or []) if s]
+    if not slugs:
+        return out
+    try:
+        for r in q('SELECT id, asesor_slug, cliente FROM comisiones WHERE cliente IS NOT NULL', fetch=True) or []:
+            k = _nombre_clave(r.get('cliente'))
+            if k and r.get('asesor_slug') in slugs:
+                out[(r['asesor_slug'], k)] = r['id']
+    except Exception:
+        log.exception('ofertas avanzadas: comisiones')
+    try:
+        for r in q('SELECT asesor_slug, cliente FROM asesor_reservas WHERE cliente IS NOT NULL', fetch=True) or []:
+            k = _nombre_clave(r.get('cliente'))
+            if k and r.get('asesor_slug') in slugs:
+                out.setdefault((r['asesor_slug'], k), None)
+    except Exception:
+        log.exception('ofertas avanzadas: reservas')
+    try:
+        asig, _a, _f = portal_lib.load_asignados(slugs=slugs, todos=True)
+        for c in asig:
+            if (c.get('estatus') or '') in ESTATUS_AVANZADO:
+                k = _nombre_clave(c.get('nombre'))
+                if k:
+                    out.setdefault((c.get('asesor') or '', k), None)
+    except Exception:
+        log.exception('ofertas avanzadas: asignados')
+    try:
+        for r in _db_propios(slugs, todos=True):
+            if (r.get('status') or '') in ESTATUS_AVANZADO:
+                k = _nombre_clave(r.get('nombre'))
+                if k:
+                    out.setdefault((r.get('asesor_slug') or '', k), None)
+    except Exception:
+        log.exception('ofertas avanzadas: propios')
+    return out
+
+
+def _oferta_avanzada(reg, avanz):
+    return (reg.get('asesor_slug') or '', _nombre_clave(reg.get('cliente'))) in avanz
+
+
+def _ofertas_de_cliente(slug, nombre):
+    """Ofertas registradas para ese cliente y asesor (para la ficha y la comisión)."""
+    k = _nombre_clave(nombre)
+    if not slug or not k:
+        return []
+    rows = q('SELECT id, asesor_slug, tipo, cliente, inmueble, monto, fecha FROM asesor_ofertas WHERE asesor_slug=%s '
+             'ORDER BY fecha DESC, id DESC', (slug,), fetch=True) or []
+    return [r for r in rows if _nombre_clave(r.get('cliente')) == k]
+
+
 def _registro(tabla, rid):
     rows = q(f'SELECT * FROM {tabla} WHERE id=%s', (rid,), fetch=True) or []
     if not rows:
@@ -4654,8 +4727,11 @@ def ofertas():
         regs, ver_asesor = _cargar_regs('asesor_ofertas', u)
     else:
         regs, ver_asesor = _cargar_regs('asesor_ofertas', u, ' AND tipo=%s', (t,))
+    avanz = _clientes_avanzados(_slugs_operacion(u))
+    regs = [r for r in regs if not _oferta_avanzada(r, avanz)]
     cli, act = _clientes_estatus(u['user'])
-    de_estatus = [c for c in cli if c['estatus'] in ('Oferta realizada', 'Oferta aceptada')] if t in ('realizada', 'todas') else []
+    de_estatus = [c for c in cli if c['estatus'] in ('Oferta realizada', 'Oferta aceptada')
+                  and (u['user'], _nombre_clave(c.get('nombre'))) not in avanz] if t in ('realizada', 'todas') else []
     return _hdr(render_template('ofertas.html', t=t, regs=regs, de_estatus=de_estatus, act=_fecha_corta(act), err=err,
                                 ok='Oferta registrada.' if request.args.get('ok') == '1' else '', csrf=portal_lib.csrf_token(u),
                                 puede=u['role'] != 'admin', ver_asesor=ver_asesor), 400 if err else 200)
@@ -4674,9 +4750,12 @@ def oferta_detalle(oid):
     err = {'sesion': 'La sesión expiró. Vuelve a intentar.',
            'tipo': 'Solo se aceptan PDF e imágenes de hasta 5 MB.',
            'vacio': 'Elige al menos un archivo.'}.get(request.args.get('err') or '', '')
+    avanz = _clientes_avanzados([reg.get('asesor_slug')])
+    key = (reg.get('asesor_slug') or '', _nombre_clave(reg.get('cliente')))
     return _hdr(render_template(
         'oferta.html', reg=reg, adjuntos=_adjuntos_vista('oferta', oid),
         csrf=portal_lib.csrf_token(u), puede_adjuntar=True, ok=ok, err=err,
+        avanzada=key in avanz, comision_id=avanz.get(key),
     ))
 
 
@@ -5181,7 +5260,8 @@ def comision_detalle(cid):
           }.get(request.args.get('ok') or '', '')
     err = request.args.get('err') or ''
     err = {'sesion': 'La sesión expiró. Vuelve a intentar.'}.get(err, err[:200])
-    ctx = dict(gestor=gestor, es_admin=u['role'] == 'admin', usd=comisiones.usd, bs=comisiones.bs,
+    ofertas_rel = _ofertas_de_cliente(c.get('asesor_slug'), c.get('cliente'))
+    ctx = dict(gestor=gestor, es_admin=u['role'] == 'admin', usd=comisiones.usd, bs=comisiones.bs, ofertas_rel=ofertas_rel,
                fecha_fmt=comisiones.fecha_fmt, canales=comisiones.CANALES, canales_pago=comisiones.CANALES_PAGO,
                csrf=portal_lib.csrf_token(u), ok=ok, err=err, hoy=_hoy_caracas().isoformat(),
                titulos=comisiones.TITULO_ALERTA)
