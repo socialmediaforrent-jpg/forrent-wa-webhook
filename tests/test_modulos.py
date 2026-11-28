@@ -509,3 +509,19 @@ def test_modulo_ofertas_va_directo_a_todas():
     assert 'Agendado' in hc and 'En Proceso' in hc
     inicio = cliente('ana').get('/portal').get_data(as_text=True)
     assert 'Visitas programadas' not in inicio
+
+
+def test_modulos_tarjetas_misma_caja():
+    """Las 5 tarjetas (con o sin submenú) comparten la misma caja: sin padding extra en details.mod."""
+    from test_bandeja import cliente
+    css = cliente('jose').get('/static/app.css').get_data(as_text=True)
+    bloque = css.split('body.page-modulos .sec.mod{', 1)[1].split('}', 1)[0]
+    assert 'padding:0' in bloque and 'background:transparent' in bloque and 'box-shadow:none' in bloque
+    assert 'width:100%' in bloque
+    sum_bloque = css.split('body.page-modulos .mod-cool-sum{', 1)[1].split('}', 1)[0]
+    assert 'width:100%' in sum_bloque and 'padding:6px 10px' in sum_bloque
+    h = cliente('jose').get('/modulos').get_data(as_text=True)
+    # Destinos no cambian: Ofertas y Comisiones siguen siendo enlaces directos.
+    assert '<div class="sec mod mod-directo" id="mod-operaciones">' in h
+    assert 'href="/ofertas"' in h and 'href="/comisiones"' in h
+    assert len(re.findall(r'<details class="sec mod"', h)) == 3

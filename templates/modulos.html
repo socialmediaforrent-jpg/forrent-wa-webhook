@@ -6,10 +6,7 @@
 {% set cool_hide_greet=true %}
 {% block title %}Módulos{% endblock %}
 {% block body %}
-{% for m in modulos %}
-{% if m.href %}
-<div class="sec mod mod-directo" id="mod-{{ m.key }}">
-  <a class="mod-sum mod-cool-sum tono-mod-{{ m.key }}" href="{{ m.href }}">
+{% macro mod_cabeza(m) -%}
     <span class="mod-cool-ico" aria-hidden="true">{{ icon(m.icon) }}</span>
     <span class="mod-cool-txt">
       <b>{{ m.n }}. {{ m.titulo }}</b>
@@ -17,18 +14,18 @@
     </span>
     <img class="mod-cool-img" src="{{ static_v('mod-' ~ m.key ~ '.webp') }}" alt="" width="160" height="160">
     <span class="mod-cool-flecha" aria-hidden="true">{{ icon('chev') }}</span>
+{%- endmacro %}
+{% for m in modulos %}
+{% if m.href %}
+<div class="sec mod mod-directo" id="mod-{{ m.key }}">
+  <a class="mod-sum mod-cool-sum tono-mod-{{ m.key }}" href="{{ m.href }}">
+    {{ mod_cabeza(m) }}
   </a>
 </div>
 {% else %}
 <details class="sec mod" id="mod-{{ m.key }}">
   <summary class="mod-sum mod-cool-sum tono-mod-{{ m.key }}">
-    <span class="mod-cool-ico" aria-hidden="true">{{ icon(m.icon) }}</span>
-    <span class="mod-cool-txt">
-      <b>{{ m.n }}. {{ m.titulo }}</b>
-      {% if m.descripcion %}<span class="mod-cool-desc">{{ m.descripcion }}</span>{% endif %}
-    </span>
-    <img class="mod-cool-img" src="{{ static_v('mod-' ~ m.key ~ '.webp') }}" alt="" width="160" height="160">
-    <span class="mod-cool-flecha" aria-hidden="true">{{ icon('chev') }}</span>
+    {{ mod_cabeza(m) }}
   </summary>
   <div class="cards mod-cards">
   {% for sct in m.secciones %}
