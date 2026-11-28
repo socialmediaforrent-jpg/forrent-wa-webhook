@@ -1,0 +1,44 @@
+{% extends 'base.html' %}{% set nav='comisiones' %}{% block title %}{{ 'Comisiones' if gestor else 'Mis Comisiones' }}{% endblock %}
+{% block body %}
+<div class="page-row">
+  <h1 class="page">{{ 'Comisiones' if gestor else 'Mis Comisiones' }}</h1>
+  {% if gestor %}<a class="btn-sum com-nueva" href="/comisiones/nueva">+ Cargar planilla</a>{% endif %}
+</div>
+<p class="lead">{% if gestor %}Del cierre al pago: planilla, cuotas, cobros a For Rent y pagos a cada asesor, con comprobantes.{% else %}Tu comisión de cada cierre, sus cuotas y lo que ya te pagaron.{% endif %}</p>
+{% if ok %}<p class="alert ok">{{ ok }}</p>{% endif %}
+
+{% if alertas %}
+<section class="sec com-alertas" aria-label="Alertas">
+  <h2>Alertas ({{ alertas|length }})</h2>
+  <ul class="com-al-list">
+  {% for a in alertas[:12] %}
+    <li class="com-al al-{{ a.tipo }}"><a href="/comisiones/{{ a.id }}"><b>{{ a.titulo }}</b> · {{ a.codigo }}<span>{{ a.txt }}</span></a></li>
+  {% endfor %}
+  </ul>
+  {% if alertas|length > 12 %}<p class="muted">Y {{ alertas|length - 12 }} más dentro de cada comisión.</p>{% endif %}
+</section>
+{% endif %}
+
+<nav class="tabs" aria-label="Filtro">
+  <a href="/comisiones?t=abiertas" class="{{ 'on' if t=='abiertas' else '' }}">Abiertas ({{ n_abiertas }})</a>
+  <a href="/comisiones?t=pagadas" class="{{ 'on' if t=='pagadas' else '' }}">Pagadas ({{ n_pagadas }})</a>
+  <a href="/comisiones?t=todas" class="{{ 'on' if t=='todas' else '' }}">Todas ({{ n_todas }})</a>
+</nav>
+{% if not filas %}<div class="empty">No hay comisiones en esta lista.</div>{% else %}
+<ul class="com-list">
+{% for c in filas %}
+  <li><a class="com-card est-{{ c.estado_clave }}" href="/comisiones/{{ c.id }}">
+    <span class="com-l1"><b class="com-cod">{{ c.codigo or 'Sin código' }}</b><span class="com-est">{{ c.estado }}</span></span>
+    <span class="com-inm">{{ c.inmueble or '—' }}</span>
+    <span class="com-l3">
+      {% if gestor %}<span>{{ c.asesor_nombre or 'Asesor por completar' }}</span><span class="dot">·</span>{% endif %}
+      <span>{{ c.tipo or '—' }}</span>
+      {% if gestor %}<span class="dot">·</span><span>For Rent {{ usd(c.monto_forrent) }}</span>
+      {% else %}<span class="dot">·</span><span>Tu comisión {{ usd(c.asesor_total) if c.asesor_total is not none else 'por confirmar' }}</span>{% endif %}
+    </span>
+    {% if c.alertas %}<span class="com-badge">{{ c.alertas|length }} alerta{{ 's' if c.alertas|length > 1 else '' }}</span>{% endif %}
+  </a></li>
+{% endfor %}
+</ul>
+{% endif %}
+{% endblock %}

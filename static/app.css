@@ -767,3 +767,44 @@ a.inv-row{text-decoration:none;color:inherit}
 .inst-entrar a,.login-instalar a{color:#fff;font-weight:700;text-decoration:underline;text-underline-offset:2px}
 .inst-ios-share{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;margin:0 2px;vertical-align:-4px;color:#fff}
 .login-instalar{margin:14px 0 0;text-align:center;font-size:.9rem}
+
+/* 4. Comisiones (28-nov): tarjetas compactas, alertas y cuotas con el mismo lenguaje visual de la app. */
+.page-row .com-nueva{margin-left:auto;white-space:nowrap;padding:8px 14px;min-height:38px;font-size:14px;text-decoration:none;color:#fff}
+.com-al-list{list-style:none;margin:0 0 12px;padding:0;display:flex;flex-direction:column;gap:6px}
+.com-al>a,.com-al>div{display:block;background:#fff;border:1px solid #eceef2;border-left:4px solid #f0a05a;border-radius:10px;padding:8px 10px;color:inherit;text-decoration:none;font-size:13px;line-height:1.35}
+.com-al span{display:block;color:#4b5563;font-size:12.5px;margin-top:1px}
+.com-al.al-vencida>a,.com-al.al-vencida>div,.com-al.al-transito>a,.com-al.al-transito>div{border-left-color:#d92d20;background:#fffbfa}
+.com-al.al-reparto>a,.com-al.al-reparto>div{border-left-color:#7b5ea7}
+.com-al.al-proxima>a,.com-al.al-proxima>div{border-left-color:#e5a000}
+.com-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.com-card{display:flex;flex-direction:column;gap:2px;background:#fff;border:1px solid #eceef2;border-radius:12px;padding:10px 12px;color:inherit;text-decoration:none;box-shadow:0 1px 2px rgba(17,17,17,.04);position:relative}
+.com-l1{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.com-cod{font-size:14.5px;overflow-wrap:anywhere}
+.com-est{flex:none;font-size:11.5px;font-weight:800;border-radius:6px;padding:2px 7px;background:#eef0f4;color:#30343d}
+.est-pagada .com-est,.com-pill.est-pagada{background:#ecfdf3;color:#067647}
+.est-parcial .com-est,.com-pill.est-parcial{background:#fff7e6;color:#9a5b00}
+.est-pendiente .com-est,.com-pill.est-pendiente{background:#fef3f2;color:#b42318}
+.est-sin_planilla .com-est,.com-pill.est-sin_planilla{background:#f4f0fb;color:#5b3f8c}
+.com-inm{font-size:13px;font-weight:600;color:#1a1c21;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.com-l3{font-size:12.5px;color:var(--muted);display:flex;flex-wrap:wrap;gap:0 4px}
+.com-l3 .dot{color:#c3c8d2}
+.com-badge{align-self:flex-start;margin-top:3px;font-size:11px;font-weight:800;color:#b42318;background:#fef3f2;border-radius:6px;padding:1px 6px}
+.com-cuotas,.com-movs{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.com-cuotas>li,.com-movs>li{background:#fff;border:1px solid #eceef2;border-radius:12px;padding:9px 12px;font-size:13.5px;display:flex;flex-direction:column;gap:3px}
+.com-cuotas>li.cu-cobrada{border-left:4px solid #3a9a5c}
+.com-cuotas>li.cu-pendiente,.com-cuotas>li.cu-parcial{border-left:4px solid #d92d20}
+.com-cuotas>li.cu-en_transito{border-left:4px solid #e5a000}
+.cu-cab{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.cu-rep{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin:4px 0 0}
+.cu-rep>div{background:#f6f7f9;border-radius:8px;padding:4px 6px}
+.cu-rep dt{font-size:10.5px;font-weight:700;color:var(--muted)}
+.cu-rep dd{margin:0;font-size:12.5px;font-weight:700;overflow-wrap:anywhere}
+.cu-warn{margin:2px 0 0;font-size:12.5px;color:#5b3f8c;font-weight:700}
+.com-det{margin-top:6px}
+.com-det form{margin-top:8px}
+.com-obs{font-size:13px;line-height:1.45;background:#fbfbfc;border:1px solid #eceef2;border-radius:10px;padding:8px 10px;overflow-wrap:anywhere}
+.com-form fieldset.com-cuota{border:1px solid #eceef2;border-radius:12px;padding:8px 10px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.com-form fieldset.com-cuota legend{font-weight:800;font-size:13px;padding:0 4px}
+.com-form fieldset.com-cuota label{font-size:12px}
+.com-form .com-h{font-size:16px;margin:8px 0 0}
+.com-cobro .chk,.com-form .chk{display:flex;gap:8px;align-items:center;font-weight:600}

@@ -63,6 +63,7 @@ import redes_inmueble
 import inmuebles
 import carga
 import adjuntos
+import comisiones
 import push
 import planificador as planif
 import ghl_sync
@@ -279,6 +280,10 @@ def init_db():
         adjuntos.init(q, IS_PG)  # Adjuntos de ofertas/reservas en la base (sobreviven al redeploy si hay Postgres)
     except Exception:
         log.exception('adjuntos.init')
+    try:
+        comisiones.init(q, IS_PG)  # Módulo 4. Comisiones: comisiones/cuotas/cobros/pagos (aditivas)
+    except Exception:
+        log.exception('comisiones.init')
     try:
         push.init(q, SERIAL)  # Avisos push: suscripciones por dispositivo y asignaciones ya vistas
     except Exception:
@@ -1074,6 +1079,7 @@ def _portal_atras():
 _MAS_CUBIERTO_POR = {
     '/mis-inmuebles': '/mis-captaciones',
     '/mis-captaciones/agregar': '/mis-captaciones',
+    '/cierres': '/comisiones',  # La copia vieja de Cierres queda cubierta por «4. Comisiones» (28-nov).
 }
 
 # El perfil no se quita de «Más», aunque algún día tuviera eco en Módulos.
@@ -1188,7 +1194,12 @@ def _modulos_para(user_or_role):
 
     # «Estadísticas de Comisiones» se oculta del menú (José, 27-nov 11:41 PM).
     # Era un ítem «En preparación», sin ruta: no se borra pantalla ni código.
-    com = [s('Mis Comisiones', '/cierres', 'Por ahora es la pantalla de Cierres; se ordena en la etapa 5.')]
+    # «4. Comisiones» (José, 28-nov): registro de cierres y comisiones con cuotas, cobros y pagos.
+    # El asesor ve solo su comisión; el líder carga la planilla; Presidencia ve todo.
+    if admin or lider:
+        com = [s('Comisiones', '/comisiones'), s('Cargar planilla', '/comisiones/nueva')]
+    else:
+        com = [s('Mis Comisiones', '/comisiones')]
 
     ren = [s('Estatus Activo / Inactivo', None, 'Llega en la etapa 7.'),
            s('Puntaje por Captaciones', None, 'Llega en la etapa 7.'),
@@ -2649,6 +2660,10 @@ def _fichas_clientes(clientes):
     except Exception:
         pass
     hist = clientes_sync.leer_historial(q)
+    try:
+        com_de = {r['cliente_id']: r['id'] for r in (q('SELECT id, cliente_id FROM comisiones WHERE cliente_id IS NOT NULL', fetch=True) or [])}
+    except Exception:
+        com_de = {}
     for c in asig:
         cid = c.get('id') or ''
         info = asignacion_info.parse_asignacion({
@@ -2663,6 +2678,7 @@ def _fichas_clientes(clientes):
         c['asignado_fmt'] = _fmt_asignado(c.get('asignado_at'))
         c['historial'] = _historial_vista(hist.get(cid))
         c['puede_situacion'] = bool(cid)
+        c['comision_id'] = com_de.get(cid)
         c['estado_actual'] = c.get('estado') if c.get('estado') in estatus_modelo.ESTADOS else ''
         c['situacion_actual'] = c.get('situacion') or ''
         tl = (c.get('tipo_lead') or '').replace('Busqueda', 'Búsqueda')
@@ -4781,6 +4797,492 @@ def reserva_eliminar(rid):
     adjuntos.borrar_de(q, 'reserva', rid)
     q('DELETE FROM asesor_reservas WHERE id=%s', (rid,))
     return redirect('/reservas')
+
+
+
+# --- 4. Comisiones (cierre → planilla → cuotas → cobros → pagos), José 28-nov-2026
+def _com_alcance(u):
+    """None = todo (Presidencia); lista de slugs (líder: su equipo y ella); asesor: solo él."""
+    if u['role'] == 'admin':
+        return None
+    if u['role'] == 'lider':
+        return list(portal_lib.visible_slugs(u) or [u['user']])
+    return [u['user']]
+
+
+def _com_gestor(u, c=None):
+    """Líder (de ese asesor) o Presidencia: carga planilla, cobros y ve el reparto completo."""
+    if u['role'] == 'admin':
+        return True
+    if u['role'] != 'lider':
+        return False
+    if c is None:
+        return True
+    vis = portal_lib.visible_slugs(u) or []
+    return (c.get('asesor_slug') or '') in vis or (c.get('lider_slug') or '') == u['user']
+
+
+def _com_puede_ver(u, c):
+    if _com_gestor(u, c):
+        return True
+    return bool(c.get('asesor_slug')) and c.get('asesor_slug') == u['user']
+
+
+def _com_autor():
+    real = getattr(g, 'real_user', None) or g.user
+    return real['user']
+
+
+def _com_adj(c):
+    ids_co = [x['id'] for x in c.get('cobros') or []]
+    ids_pa = [x['id'] for x in c.get('pagos') or []]
+    out = {}
+    out.update({('comision', k): v for k, v in adjuntos.listar_conteos(q, 'comision', [c['id']]).items()})
+    out.update({('com_cobro', k): v for k, v in adjuntos.listar_conteos(q, 'com_cobro', ids_co).items()})
+    out.update({('com_pago', k): v for k, v in adjuntos.listar_conteos(q, 'com_pago', ids_pa).items()})
+    return out
+
+
+def _com_vista_asesor(c, slug):
+    """Lo que ve el asesor: solo su parte. Sin líder, inmobiliaria, adelantos ni total de la comisión."""
+    v = {k: c.get(k) for k in ('id', 'codigo', 'asesor_nombre', 'tipo', 'inmueble', 'cliente', 'precio',
+                                'fecha_reserva', 'fecha_firma', 'estado', 'estado_clave', 'historico')}
+    v['cuotas'] = [{'n': cu['n'], 'pct': cu.get('pct'), 'fecha_fmt': cu.get('fecha_fmt'), 'estado_txt': cu.get('estado_txt'),
+                    'estado': cu.get('estado'), 'asesor_monto': cu.get('asesor_monto')} for cu in c.get('cuotas') or []]
+    v['asesor_total'] = c.get('asesor_total')
+    v['pagos'] = [p for p in c.get('pagos') or [] if p.get('beneficiario_slug') == slug]
+    v['alertas'] = [a for a in c.get('alertas') or [] if a[0] in ('vencida', 'proxima')]
+    return v
+
+
+@app.get('/comisiones')
+@require_login
+def comisiones_lista():
+    u = g.user
+    if u['role'] not in ('admin', 'lider', 'asesor'):
+        return _forbidden()
+    alc = _com_alcance(u)
+    rows = comisiones.listar(q, alc)
+    if u['role'] == 'asesor':
+        rows = [r for r in rows if r.get('asesor_slug') == u['user']]
+    hoy = _hoy_caracas()
+    gestor = _com_gestor(u)
+    ids = [r['id'] for r in rows]
+    adj = {('comision', k): v for k, v in adjuntos.listar_conteos(q, 'comision', ids).items()}
+    co_ids = [x['id'] for r in rows for x in r['cobros']]
+    pa_ids = [x['id'] for r in rows for x in r['pagos']]
+    adj.update({('com_cobro', k): v for k, v in adjuntos.listar_conteos(q, 'com_cobro', co_ids).items()})
+    adj.update({('com_pago', k): v for k, v in adjuntos.listar_conteos(q, 'com_pago', pa_ids).items()})
+    for r in rows:
+        comisiones.calcular(r, hoy, adj)
+    if not gestor:
+        rows = [_com_vista_asesor(r, u['user']) for r in rows]
+    alertas = []
+    for r in rows:
+        for tipo, txt in r.get('alertas') or []:
+            alertas.append({'tipo': tipo, 'titulo': comisiones.TITULO_ALERTA.get(tipo, tipo), 'txt': txt,
+                            'codigo': r.get('codigo') or 'Sin código', 'id': r['id'], 'inmueble': r.get('inmueble') or ''})
+    alertas.sort(key=lambda a: comisiones.ORDEN_ALERTA.index(a['tipo']) if a['tipo'] in comisiones.ORDEN_ALERTA else 99)
+    t = request.args.get('t') or 'abiertas'
+    abiertas = [r for r in rows if r.get('estado_clave') != 'pagada']
+    pagadas = [r for r in rows if r.get('estado_clave') == 'pagada']
+    filas = {'abiertas': abiertas, 'pagadas': pagadas}.get(t, rows)
+    return _hdr(render_template(
+        'comisiones.html', filas=filas, t=t, n_abiertas=len(abiertas), n_pagadas=len(pagadas), n_todas=len(rows),
+        alertas=alertas, gestor=gestor, usd=comisiones.usd, fecha_fmt=comisiones.fecha_fmt,
+        ok={'cierre': 'Cierre registrado.', 'planilla': 'Planilla guardada.'}.get(request.args.get('ok') or '', ''),
+    ))
+
+
+def _com_form_ctx(u, c=None, err='', form=None):
+    alc = _com_alcance(u)
+    metas = [a for a in portal_lib.asesores_meta() if alc is None or a['user'] in alc]
+    if u['role'] == 'admin':
+        metas = list(portal_lib.asesores_meta())
+    f = form or {}
+    aslug = f.get('asesor') or (c or {}).get('asesor_slug') or (metas[0]['user'] if metas else '')
+    sug = comisiones.siguiente_codigo(q, aslug, _nombre_asesor(aslug)) if aslug else ''
+    return dict(c=c, err=err, f=f, asesores=metas, sugerido=sug,
+                iniciales={a['user']: comisiones.iniciales(a['user'], a.get('name')) for a in metas},
+                siguientes={a['user']: comisiones.siguiente_codigo(q, a['user'], a.get('name')) for a in metas},
+                csrf=portal_lib.csrf_token(u), usd=comisiones.usd)
+
+
+def _com_guardar_planilla(u, c=None):
+    """Crea o completa la comisión con la planilla del líder. Devuelve (id, error)."""
+    f = request.form
+    aslug = (f.get('asesor') or '').strip()
+    meta = portal_lib.asesor_by_user(aslug)
+    if not meta:
+        return None, 'Elige el asesor.'
+    if u['role'] != 'admin' and aslug not in (portal_lib.visible_slugs(u) or []):
+        return None, 'Ese asesor no es de tu equipo.'
+    codigo = comisiones.norm_codigo(f.get('codigo'))
+    err = comisiones.validar_codigo(q, codigo, aslug, meta.get('name'), excluir_id=(c or {}).get('id'))
+    if err:
+        return None, err
+    cuotas = []
+    for i in range(1, 5):
+        monto = comisiones.num(f.get(f'cuota_monto_{i}'))
+        if monto is None:
+            continue
+        fecha = (f.get(f'cuota_fecha_{i}') or '').strip()[:10]
+        if fecha and not _fecha_valida(fecha):
+            return None, f'La fecha de la cuota {i} no es válida.'
+        cuotas.append({'n': len(cuotas) + 1, 'pct': comisiones.num(f.get(f'cuota_pct_{i}')), 'monto': monto,
+                       'fecha': fecha or None,
+                       'asesor': comisiones.num(f.get(f'cuota_asesor_{i}')),
+                       'lider': comisiones.num(f.get(f'cuota_lider_{i}')),
+                       'inmob': comisiones.num(f.get(f'cuota_inmob_{i}')),
+                       'adelanto': comisiones.num(f.get(f'cuota_adelanto_{i}'))})
+    if not cuotas:
+        return None, 'Indica al menos una cuota con su monto.'
+    for k in ('fecha_reserva', 'fecha_firma'):
+        v = (f.get(k) or '').strip()
+        if v and not _fecha_valida(v):
+            return None, 'Revisa las fechas de reserva y firma.'
+    ferr, archivos = adjuntos.leer_form(request.files.getlist('planilla'))
+    if ferr:
+        return None, ferr
+    tiene_pdf = c and adjuntos.listar_conteos(q, 'comision', [c['id']]).get(c['id'])
+    if not archivos and not tiene_pdf:
+        return None, 'Adjunta el PDF de la planilla.'
+    lslug = meta.get('lider') or ''
+    vals = (codigo, aslug, meta.get('name'), lslug, _nombre_asesor(lslug) if lslug else '',
+            _txt(f, 'tipo', 20), _txt(f, 'inmueble', 200), _txt(f, 'cliente', 120), comisiones.num(f.get('precio')),
+            (f.get('fecha_reserva') or '').strip() or None, (f.get('fecha_firma') or '').strip() or None,
+            comisiones.num(f.get('comision_total')), comisiones.num(f.get('monto_forrent')),
+            _txt(f, 'punta_forrent', 80), _txt(f, 'contraparte', 120), _txt(f, 'punta_contraparte', 120),
+            (f.get('observaciones') or '').strip()[:2000])
+    if c:
+        q("""UPDATE comisiones SET codigo=%s, asesor_slug=%s, asesor_nombre=%s, lider_slug=%s, lider_nombre=%s, tipo=%s,
+             inmueble=%s, cliente=%s, precio=%s, fecha_reserva=%s, fecha_firma=%s, comision_total=%s, monto_forrent=%s,
+             punta_forrent=%s, contraparte=%s, punta_contraparte=%s, observaciones=%s, updated_at=%s WHERE id=%s""",
+          vals + (now_iso(), c['id']))
+        cid = c['id']
+        q('DELETE FROM comision_cuotas WHERE comision_id=%s', (cid,))
+    else:
+        cid = _insert_id("""INSERT INTO comisiones (codigo, asesor_slug, asesor_nombre, lider_slug, lider_nombre, tipo, inmueble,
+             cliente, precio, fecha_reserva, fecha_firma, comision_total, monto_forrent, punta_forrent, contraparte,
+             punta_contraparte, observaciones, historico, creado_por, created_at)
+             VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,0,%s,%s)""", vals + (_com_autor(), now_iso()))
+    for cu in cuotas:
+        q("""INSERT INTO comision_cuotas (comision_id, n, pct, monto, fecha_prevista, asesor_monto, lider_monto,
+             inmobiliaria_monto, adelanto) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+          (cid, cu['n'], cu['pct'], cu['monto'], cu['fecha'], cu['asesor'], cu['lider'], cu['inmob'], cu['adelanto']))
+    if archivos:
+        adjuntos.guardar(q, 'comision', cid, archivos, _com_autor(), now_iso())
+    return cid, ''
+
+
+@app.route('/comisiones/nueva', methods=['GET', 'POST'])
+@require_login
+def comision_nueva():
+    u = g.user
+    if not _com_gestor(u):
+        return _forbidden()
+    if request.method == 'POST':
+        if not _csrf_ok():
+            return _hdr(render_template('comision_form.html', **_com_form_ctx(u, err='La sesión expiró. Vuelve a intentar.', form=request.form)), 400)
+        cid, err = _com_guardar_planilla(u)
+        if err:
+            return _hdr(render_template('comision_form.html', **_com_form_ctx(u, err=err, form=request.form)), 400)
+        return redirect(f'/comisiones/{cid}?ok=planilla')
+    return _hdr(render_template('comision_form.html', **_com_form_ctx(u)))
+
+
+@app.route('/comisiones/<int:cid>/planilla', methods=['GET', 'POST'])
+@require_login
+def comision_planilla(cid):
+    u = g.user
+    c = comisiones.cargar(q, cid)
+    if not c:
+        abort(404)
+    if not _com_gestor(u, c):
+        return _forbidden()
+    if c.get('historico'):
+        return redirect(f'/comisiones/{cid}')
+    if request.method == 'POST':
+        if not _csrf_ok():
+            return _hdr(render_template('comision_form.html', **_com_form_ctx(u, c, err='La sesión expiró. Vuelve a intentar.', form=request.form)), 400)
+        _, err = _com_guardar_planilla(u, c)
+        if err:
+            return _hdr(render_template('comision_form.html', **_com_form_ctx(u, c, err=err, form=request.form)), 400)
+        return redirect(f'/comisiones/{cid}?ok=planilla')
+    return _hdr(render_template('comision_form.html', **_com_form_ctx(u, c)))
+
+
+@app.get('/comisiones/<int:cid>')
+@require_login
+def comision_detalle(cid):
+    u = g.user
+    c = comisiones.cargar(q, cid)
+    if not c:
+        abort(404)
+    if not _com_puede_ver(u, c):
+        return _forbidden()
+    comisiones.calcular(c, _hoy_caracas(), _com_adj(c))
+    gestor = _com_gestor(u, c)
+    ok = {'planilla': 'Planilla guardada.', 'cobro': 'Cobro registrado.', 'llegada': 'Llegada del efectivo registrada.',
+          'pago': 'Pago al asesor registrado con su comprobante.', 'cierre': 'Cierre registrado: falta que el líder cargue la planilla.'
+          }.get(request.args.get('ok') or '', '')
+    err = request.args.get('err') or ''
+    err = {'sesion': 'La sesión expiró. Vuelve a intentar.'}.get(err, err[:200])
+    ctx = dict(gestor=gestor, es_admin=u['role'] == 'admin', usd=comisiones.usd, bs=comisiones.bs,
+               fecha_fmt=comisiones.fecha_fmt, canales=comisiones.CANALES, canales_pago=comisiones.CANALES_PAGO,
+               csrf=portal_lib.csrf_token(u), ok=ok, err=err, hoy=_hoy_caracas().isoformat(),
+               titulos=comisiones.TITULO_ALERTA)
+    if gestor:
+        ctx['adj_planilla'] = [a for a in _adjuntos_vista('comision', cid)]
+        ctx['adj_cobro'] = {co['id']: _adjuntos_vista('com_cobro', co['id']) for co in c['cobros']}
+        ctx['adj_pago'] = {pa['id']: _adjuntos_vista('com_pago', pa['id']) for pa in c['pagos']}
+        return _hdr(render_template('comision.html', c=c, **ctx))
+    v = _com_vista_asesor(c, u['user'])
+    ctx['adj_pago'] = {pa['id']: _adjuntos_vista('com_pago', pa['id']) for pa in v['pagos']}
+    return _hdr(render_template('comision_asesor.html', c=v, **ctx))
+
+
+@app.post('/comisiones/<int:cid>/cobros')
+@require_login
+def comision_cobro(cid):
+    u = g.user
+    c = comisiones.cargar(q, cid)
+    if not c:
+        abort(404)
+    if not _com_gestor(u, c):
+        return _forbidden()
+    volver = f'/comisiones/{cid}'
+    if not _csrf_ok():
+        return redirect(volver + '?err=sesion')
+    f = request.form
+    canal = f.get('canal') or ''
+    if canal not in comisiones.CANALES:
+        return redirect(volver + '?err=' + quote('Canal no oficial. Solo Bancamiga Bs (Maritza), Zelle de Tara o efectivo en tránsito.'))
+    fecha = (f.get('fecha') or '').strip()[:10]
+    if not fecha or not _fecha_valida(fecha):
+        return redirect(volver + '?err=' + quote('Indica la fecha del cobro.'))
+    cuota_n = int(comisiones.num(f.get('cuota_n')) or 0) or None
+    tasa = monto_bs = None
+    if canal == 'bancamiga_maritza':
+        monto_bs = comisiones.num(f.get('monto_bs'))
+        tasa = comisiones.num(f.get('tasa_bcv'))
+        if not monto_bs or not tasa:
+            return redirect(volver + '?err=' + quote('En Bs indica el monto en Bs y la tasa BCV del día.'))
+        monto_usd = round(monto_bs / tasa, 2)
+        moneda = 'VES'
+    else:
+        monto_usd = comisiones.num(f.get('monto_usd'))
+        moneda = 'USD'
+        if not monto_usd:
+            return redirect(volver + '?err=' + quote('Indica el monto en US$.'))
+    emisor = _txt(f, 'emisor', 120)
+    if canal == 'zelle_tara' and not emisor:
+        return redirect(volver + '?err=' + quote('Indica quién envía el Zelle (nombre del emisor).'))
+    ferr, archivos = adjuntos.leer_form(request.files.getlist('comprobante'))
+    if ferr:
+        return redirect(volver + '?err=' + quote(ferr))
+    estado = 'en_transito' if canal == 'efectivo_lider' else 'recibido'
+    if estado == 'recibido' and not archivos:
+        return redirect(volver + '?err=' + quote('Adjunta el comprobante del cobro.'))
+    incluye = f.get('incluye_asesor') == '1'
+    coid = _insert_id("""INSERT INTO comision_cobros (comision_id, cuota_n, canal, emisor, moneda, monto_usd, tasa_bcv, monto_bs,
+            referencia, fecha, estado, incluye_asesor, nota, registrado_por, created_at)
+            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                      (cid, cuota_n, canal, emisor, moneda, monto_usd, tasa, monto_bs, _txt(f, 'referencia', 80), fecha,
+                       estado, 1 if incluye else 0, (f.get('nota') or '').strip()[:400], _com_autor(), now_iso()))
+    if archivos:
+        adjuntos.guardar(q, 'com_cobro', coid, archivos, _com_autor(), now_iso())
+    if incluye:
+        m_as = comisiones.num(f.get('monto_asesor'))
+        if m_as is None:
+            cu = next((x for x in c['cuotas'] if x['n'] == cuota_n), None)
+            if cu and cu.get('asesor_monto') and cu.get('monto'):
+                m_as = round(float(cu['asesor_monto']) * min(1.0, monto_usd / float(cu['monto'])), 2)
+        if m_as:
+            q("""INSERT INTO comision_pagos (comision_id, cobro_id, beneficiario_slug, beneficiario, monto_usd, estado,
+                 registrado_por, created_at) VALUES (%s,%s,%s,%s,%s,'pendiente',%s,%s)""",
+              (cid, coid, c.get('asesor_slug'), c.get('asesor_nombre') or _nombre_asesor(c.get('asesor_slug')), m_as,
+               _com_autor(), now_iso()))
+    return redirect(volver + '?ok=cobro')
+
+
+@app.post('/comisiones/<int:cid>/cobros/<int:coid>/llegada')
+@require_login
+def comision_cobro_llegada(cid, coid):
+    """El efectivo en tránsito llegó a For Rent (por Zelle de Tara o Bancamiga) con su comprobante."""
+    u = g.user
+    c = comisiones.cargar(q, cid)
+    if not c:
+        abort(404)
+    if not _com_gestor(u, c):
+        return _forbidden()
+    volver = f'/comisiones/{cid}'
+    if not _csrf_ok():
+        return redirect(volver + '?err=sesion')
+    co = next((x for x in c['cobros'] if x['id'] == coid), None)
+    if not co or co.get('estado') != 'en_transito':
+        abort(404)
+    f = request.form
+    canal = f.get('canal') or 'zelle_tara'
+    if canal not in ('zelle_tara', 'bancamiga_maritza'):
+        return redirect(volver + '?err=' + quote('El efectivo debe llegar por Zelle de Tara o Bancamiga Bs.'))
+    emisor = _txt(f, 'emisor', 120)
+    if canal == 'zelle_tara' and not emisor:
+        return redirect(volver + '?err=' + quote('Indica quién envió el Zelle (nombre del emisor).'))
+    ferr, archivos = adjuntos.leer_form(request.files.getlist('comprobante'))
+    if ferr or not archivos:
+        return redirect(volver + '?err=' + quote(ferr or 'Adjunta el comprobante de la llegada.'))
+    fecha = (f.get('fecha') or '').strip()[:10] or _hoy_caracas().isoformat()
+    q("""UPDATE comision_cobros SET estado='recibido', canal=%s, emisor=%s, referencia=%s, llegada_at=%s,
+         nota=COALESCE(nota,'') || %s WHERE id=%s""",
+      (canal, emisor, _txt(f, 'referencia', 80), fecha, f' · Efectivo cobrado por el líder el {comisiones.fecha_fmt(co.get("fecha"))}; llegó el {comisiones.fecha_fmt(fecha)}.', coid))
+    adjuntos.guardar(q, 'com_cobro', coid, archivos, _com_autor(), now_iso())
+    return redirect(volver + '?ok=llegada')
+
+
+@app.post('/comisiones/<int:cid>/pagos/<int:pid>/pagar')
+@require_login
+def comision_pago_pagar(cid, pid):
+    """Presidencia cierra el pago de salida al asesor subiendo el comprobante."""
+    u = g.user
+    real = getattr(g, 'real_user', None) or u
+    if real.get('role') != 'admin':
+        return _forbidden()
+    c = comisiones.cargar(q, cid)
+    if not c:
+        abort(404)
+    volver = f'/comisiones/{cid}'
+    if not portal_lib.csrf_ok(u, request.form.get('csrf')):
+        return redirect(volver + '?err=sesion')
+    pa = next((x for x in c['pagos'] if x['id'] == pid), None)
+    if not pa or pa.get('estado') != 'pendiente':
+        abort(404)
+    f = request.form
+    canal = f.get('canal') or ''
+    if canal not in comisiones.CANALES_PAGO:
+        return redirect(volver + '?err=' + quote('Indica el canal del pago.'))
+    fecha = (f.get('fecha') or '').strip()[:10]
+    if not fecha or not _fecha_valida(fecha):
+        return redirect(volver + '?err=' + quote('Indica la fecha del pago.'))
+    ferr, archivos = adjuntos.leer_form(request.files.getlist('comprobante'))
+    if ferr or not archivos:
+        return redirect(volver + '?err=' + quote(ferr or 'Adjunta el comprobante del pago.'))
+    q("""UPDATE comision_pagos SET estado='pagado', canal=%s, tasa_bcv=%s, monto_bs=%s, referencia=%s, fecha=%s,
+         pagado_por=%s, pagado_at=%s WHERE id=%s""",
+      (canal, comisiones.num(f.get('tasa_bcv')), comisiones.num(f.get('monto_bs')), _txt(f, 'referencia', 80), fecha,
+       real['user'], now_iso(), pid))
+    adjuntos.guardar(q, 'com_pago', pid, archivos, real['user'], now_iso())
+    return redirect(volver + '?ok=pago')
+
+
+@app.get('/comisiones/<int:cid>/adjuntos/<tipo>/<int:rid>/<int:aid>')
+@require_login
+def comision_adjunto(cid, tipo, rid, aid):
+    u = g.user
+    if tipo not in ('comision', 'com_cobro', 'com_pago'):
+        abort(404)
+    c = comisiones.cargar(q, cid)
+    if not c:
+        abort(404)
+    if tipo == 'comision' and rid != cid:
+        abort(404)
+    if tipo == 'com_cobro' and not any(x['id'] == rid for x in c['cobros']):
+        abort(404)
+    if tipo == 'com_pago':
+        pa = next((x for x in c['pagos'] if x['id'] == rid), None)
+        if not pa:
+            abort(404)
+        if not (_com_gestor(u, c) or pa.get('beneficiario_slug') == u['user']):
+            return _forbidden()
+    elif not _com_gestor(u, c):
+        return _forbidden()
+    a = adjuntos.uno(q, tipo, rid, aid)
+    if not a or a.get('datos') is None:
+        abort(404)
+    return send_file(io.BytesIO(bytes(a['datos'])), mimetype=a.get('mime') or 'application/octet-stream',
+                     as_attachment=request.args.get('dl') == '1', download_name=a.get('nombre') or 'archivo', max_age=0)
+
+
+@app.post('/asesor/asignados/<cid>/cierre')
+@require_login
+def asesor_cierre_cliente(cid):
+    """Ficha del cliente → «Registrar cierre»: crea la comisión (sin planilla). El líder la completa."""
+    cid = (cid or '').strip()[:80]
+    f = request.form
+    volver = (f.get('volver') or '').strip()
+    if not portal_lib.csrf_ok(g.user, f.get('csrf')):
+        return _ficha_redirect(volver, cid, err='La sesión expiró. Vuelve a intentar.')
+    c = _cliente_visible(g.user, cid)
+    if not c:
+        return _panel_headers(Response('No puedes registrar el cierre de este cliente.\n', 403))
+    ex = q('SELECT id FROM comisiones WHERE cliente_id=%s', (cid,), fetch=True) or []
+    if ex:
+        return redirect(f"/comisiones/{ex[0]['id']}")
+    tipo = f.get('tipo') if f.get('tipo') in ('Venta', 'Alquiler') else ''
+    if not tipo:
+        return _ficha_redirect(volver, cid, err='Indica si el cierre es venta o alquiler.')
+    for k in ('fecha_reserva', 'fecha_firma'):
+        v = (f.get(k) or '').strip()
+        if v and not _fecha_valida(v):
+            return _ficha_redirect(volver, cid, err='Revisa las fechas del cierre.')
+    aslug = c.get('asesor_slug') or c.get('asesor') or g.user['user']
+    meta = portal_lib.asesor_by_user(aslug) or portal_lib.asesor_by_user(g.user['user']) or {}
+    aslug = meta.get('user') or g.user['user']
+    lslug = meta.get('lider') or ''
+    nid = _insert_id("""INSERT INTO comisiones (codigo, asesor_slug, asesor_nombre, lider_slug, lider_nombre, tipo, inmueble,
+            cliente_id, cliente, precio, fecha_reserva, fecha_firma, observaciones, historico, creado_por, created_at)
+            VALUES (NULL,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,0,%s,%s)""",
+                     (aslug, meta.get('name') or aslug, lslug, _nombre_asesor(lslug) if lslug else '', tipo,
+                      _txt(f, 'inmueble', 200) or c.get('resumen_corto') or '', cid, c.get('nombre') or '',
+                      comisiones.num(f.get('precio')), (f.get('fecha_reserva') or '').strip() or None,
+                      (f.get('fecha_firma') or '').strip() or None, (f.get('nota') or '').strip()[:400],
+                      _com_autor(), now_iso()))
+    return redirect(f'/comisiones/{nid}?ok=cierre')
+
+
+@app.post('/admin/comisiones/import')
+def comisiones_import():
+    """Carga el historial inicial (filas del CSV + PDFs en base64). Idempotente por código."""
+    if not os.environ.get('PORTAL_SYNC_KEY'):
+        return jsonify({'error': 'sync no configurado'}), 503
+    if not _sync_key_ok():
+        return jsonify({'error': 'forbidden'}), 403
+    import base64
+    body = request.get_json(silent=True) or {}
+    rows = body.get('rows')
+    if not isinstance(rows, list) or not rows:
+        return jsonify({'error': 'rows vacío'}), 400
+    pdfs = {}
+    for k, v in (body.get('pdfs') or {}).items():
+        try:
+            data = base64.b64decode(v)
+        except Exception:
+            continue
+        if adjuntos.mime_de(data) == 'application/pdf' and len(data) <= adjuntos.MAX_BYTES:
+            pdfs[str(k)[:120]] = data
+
+    def _pdf(cid, nombre, data):
+        if adjuntos.listar_conteos(q, 'comision', [cid]).get(cid):
+            return
+        adjuntos.guardar(q, 'comision', cid, [{'nombre': adjuntos.nombre_seguro(nombre, 'application/pdf'),
+                                                'mime': 'application/pdf', 'tam': len(data), 'datos': data}], 'historial', now_iso())
+    res = comisiones.importar_historial(q, rows, portal_lib.asesores_meta(), now_iso(), pdfs, _pdf,
+                                        reemplazar=bool(body.get('reemplazar')))
+    return jsonify({'ok': True, **res, 'estado': _com_estado()})
+
+
+def _com_estado():
+    n = (q('SELECT COUNT(*) AS n FROM comisiones', fetch=True) or [{'n': 0}])[0]['n']
+    nc = (q('SELECT COUNT(*) AS n FROM comision_cuotas', fetch=True) or [{'n': 0}])[0]['n']
+    na = (q("SELECT COUNT(*) AS n FROM operacion_adjuntos WHERE tipo='comision'", fetch=True) or [{'n': 0}])[0]['n']
+    return {'comisiones': int(n), 'cuotas': int(nc), 'planillas_pdf': int(na)}
+
+
+@app.get('/admin/comisiones/import')
+def comisiones_import_estado():
+    if not _sync_key_ok():
+        return jsonify({'error': 'forbidden'}), 403
+    return jsonify(_com_estado())
 
 
 
