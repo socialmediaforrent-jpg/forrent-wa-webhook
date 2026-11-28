@@ -1149,9 +1149,9 @@ def _modulos_para(user_or_role):
         ]))
     # «Estadísticas» se oculta del menú en Captaciones For Rent (José, 27-nov 11:41 PM).
     # Era un ítem «En preparación», sin ruta: no se borra pantalla ni código.
-    inv.append(s('Captaciones For Rent', hijos=[
-               s('Inmuebles', '/inventario', 'Todo el inventario de For Rent. Los portales de cada uno están en su ficha.'),
-           ]))
+    # Captaciones For Rent abre directo la lista de Inmuebles (/inventario), sin desplegable ni submenú
+    # «Inmuebles» (José, 28-nov). La ruta /inventario y sus enlaces no cambian.
+    inv.append(s('Captaciones For Rent', '/inventario'))
     # «Cargar inmueble» / «Agregar captación» viven en Mis Captaciones (/mis-captaciones), no como entrada suelta.
     # El Planificador sale de Módulos y vive solo en Más, para rol admin (José y Luz).
     if admin:

@@ -126,18 +126,18 @@ def test_captaciones_agrupadas():
             r'<details class="card mod-group">\s*<summary class="mod-group-sum">\s*<span>\s*<h2>([^<]+)</h2>(.*?)</details>',
             inv, re.S)
         labels = [g[0] for g in grupos]
-        assert labels[0] == 'Captaciones de mi Equipo' and labels[-1] == 'Captaciones For Rent', (slug, labels)
-        fr = dict(grupos)['Captaciones For Rent']
-        assert re.search(r'<h3>Inmuebles</h3>', fr)
-        assert not re.search(r'<h3>Mercadeo', fr)
-        assert not re.search(r'<h3>Estadísticas', fr)
-        assert 'Llega en la etapa 8, solo con datos reales.' not in fr
+        # Captaciones For Rent ya no es desplegable: abre directo /inventario (José, 28-nov).
+        assert 'Captaciones For Rent' not in labels, (slug, labels)
+        assert labels[0] == 'Captaciones de mi Equipo' or not labels, (slug, labels)
+        assert re.search(
+            r'<a class="card mod-inv-row" href="/inventario">\s*<span class="mod-group-sum">\s*<span>\s*<h2>Captaciones For Rent</h2>',
+            main, re.S), slug
+        assert '<h3>Inmuebles</h3>' not in main
+        assert 'Todo el inventario de For Rent' not in main
+        assert 'href="/mercadeo"' not in main
+        assert not re.search(r'<h3>Estadísticas', main)
         mc_card = re.search(r'<a class="card mod-inv-row" href="/mis-captaciones">.*?</a>', main, re.S).group(0)
         assert 'Estadísticas' not in mc_card
-        assert '<h3>Inmuebles</h3>' not in inv.split('Captaciones For Rent')[0]
-        assert 'href="/mercadeo"' not in main.split('Captaciones For Rent')[0]
-        assert 'href="/inventario"' in fr
-        assert not re.search(r'href="/mercadeo', fr)
         assert 'Cargar inmueble' not in main
         assert 'href="/mis-inmuebles"' not in main
         assert 'href="/mercadeo/planificador"' not in main
