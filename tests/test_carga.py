@@ -194,7 +194,7 @@ def test_agentiz_y_kits_sin_privados(monkeypatch):
     assert cliente(None).get('/feeds/agentiz.xml').status_code == 404
     monkeypatch.setenv('AGENTIZ_FEED_TOKEN', 'tok-prueba')
     assert cliente(None).get('/feeds/agentiz.xml?t=malo').status_code == 404
-    assert cliente(None).get('/feeds/agentiz.xml?t=tok-prueba').status_code == 200
+    assert cliente(None).get('/feeds/agentiz.xml?t=tok-prueba').status_code == 404  # el feed público ahora sale de Wasi (test_agentiz_feed.py); sin datos empujados no hay feed
     k = cliente('inventario').get(f'/inventario/cola/{a}/kit').get_data(as_text=True)
     assert 'Encuadras' in k and 'Rex' in k and 'Secreta' not in k and 'Pedro' not in k and 'conserjería' not in k
     kb = cliente('inventario').get(f'/inventario/cola/{b}/kit').get_data(as_text=True)
