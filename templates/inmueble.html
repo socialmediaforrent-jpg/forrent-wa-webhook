@@ -91,7 +91,7 @@
   {% if ver_encargado %}
   <div class="wz-sec">
     <h3>Encargado del inmueble</h3>
-    <div class="wz-encard"><span class="av">{{ (f.encargado or '?')[:1] }}</span><div><b>{{ f.encargado or 'Sin dato' }}</b><div class="wz-loc">Asesora captadora (solo lo ven Presidencia e Inventario)</div></div></div>
+    <div class="wz-encard"><span class="av">{{ (f.encargado or '?')[:1] }}</span><div><b>{{ f.encargado or 'Sin dato' }}</b><div class="wz-loc">{{ f.encargado_rol or 'Captador(a)' }} (solo lo ven Presidencia e Inventario)</div></div></div>
   </div>
   {% endif %}
 

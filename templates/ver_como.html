@@ -4,9 +4,9 @@
 <p class="lead">Entras a la app como la ves ella, sin usar su contraseña y sin avisarle. Lo que hagas queda a tu nombre. Para volver, usa la barra «Volver a mi cuenta».</p>
 <form class="card form" method="post" action="/ver-como">
   <input type="hidden" name="csrf" value="{{ csrf }}">
-  <label>Asesora
+  <label>Asesor/a
     <select name="asesora" required>
-      <option value="" disabled selected>Elige una asesora</option>
+      <option value="" disabled selected>Elige un asesor o asesora</option>
       {% for a in asesoras %}
       <option value="{{ a.user }}" {% if viendo_como and a.user == viewer.user %}selected{% endif %}>{{ a.name }}</option>
       {% endfor %}

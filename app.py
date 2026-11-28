@@ -900,10 +900,22 @@ def require_admin(fn):
     return require_login(wrapper)
 
 
-ROLE_LABEL = {'admin': 'Presidencia', 'lider': 'Líder comercial', 'asesor': 'Asesora', 'mercadeo': 'Mercadeo', 'inventario': 'Inventario'}
+ROLE_LABEL = {'admin': 'Presidencia', 'lider': 'Líder comercial', 'asesor': 'Asesor', 'mercadeo': 'Mercadeo', 'inventario': 'Inventario'}
 _SALUDO_BIENVENIDA = frozenset({
     'luz', 'herlinda', 'ana', 'cristina', 'erika', 'ireida', 'maria', 'miriam',
 })
+
+
+def _es_mujer(slug):
+    """Misma fuente del saludo «bienvenido/bienvenida»: _SALUDO_BIENVENIDA son las mujeres del portal."""
+    return (slug or '') in _SALUDO_BIENVENIDA
+
+
+def _rol_label(role, slug):
+    """Rótulo de rol con el género del usuario (Asesor/Asesora). Líder comercial y Presidencia no cambian."""
+    if role == 'asesor':
+        return 'Asesora' if _es_mujer(slug) else 'Asesor'
+    return ROLE_LABEL.get(role, role)
 
 
 @app.context_processor
@@ -978,7 +990,7 @@ def _portal_nav():
     more = _mas_sin_redundancia(more, u)
     ctx = _ver_como_ctx()
     return {'nav_main': main, 'nav_more': more, 'nav_more_keys': [m['key'] for m in more],
-            'viewer': u, 'role_label': ROLE_LABEL.get(role, role), **ctx}
+            'viewer': u, 'role_label': _rol_label(role, u.get('user')), **ctx}
 
 
 # Botón «← Atrás» en el encabezado (José, 17-nov). No aparece en Inicio ni en Mensajes
@@ -3633,7 +3645,9 @@ def _inmuebles_fichas(user):
     out = []
     for it, fp in zip(items, _fichas_publicas(items, data)):
         slug = encargado_de.get(portales.key_de(it)) or ''
-        out.append(inmuebles.ficha(it, fp, encargado=_nombre_asesor(slug) if slug else ''))
+        f = inmuebles.ficha(it, fp, encargado=_nombre_asesor(slug) if slug else '')
+        f['encargado_rol'] = ('Asesora captadora' if _es_mujer(slug) else 'Asesor captador') if slug else 'Captador(a)'
+        out.append(f)
     return data, out
 
 
