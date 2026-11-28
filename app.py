@@ -2354,7 +2354,8 @@ def _links_portales(inv=None):
 
 def _portales_derivados(x):
     """Portales que se saben publicados por el código propio del inmueble (sin inventar enlaces)."""
-    return tuple(k for k, f in (('wasi', inmuebles.en_wasi), ('rex', inmuebles.en_rex)) if f(x))
+    return tuple(k for k, f in (('wasi', inmuebles.en_wasi), ('rex', inmuebles.en_rex),
+                                ('mercadolibre', inmuebles.en_ml)) if f(x))
 
 
 def _inventario():
@@ -2463,6 +2464,8 @@ def _ficha_publica(it, *, fotos_code=None, fotos_key=None):
         'zona': it.get('zona') or '',
         'precio': it.get('precio') or '',
         'codigo': '' if (not code or code == '—') else code,
+        # Alianzas solo de Mercado Libre: su número MLV hace de código (decisión de José, 28-nov).
+        'codigo_ml': '' if (code and code != '—') else str(it.get('codigo_ml') or '').strip(),
         'origen': it.get('origen') or '',
         'key': portales.key_de(it),
         'solo_cliente_directo': bool(it.get('solo_cliente_directo')),

@@ -113,6 +113,12 @@ def en_rex(it):
     return bool(it.get('en_rex')) or ((it.get('origen') or '') == 'propio' and it.get('fuente_codigo') == 'rex')
 
 
+def en_ml(it):
+    """Sin código Wasi/Rex pero con su anuncio activo de Mercado Libre: el número MLV hace de código y cuenta."""
+    c = str(it.get('codigo') or '').strip()
+    return (not c or c == '—') and bool(str(it.get('codigo_ml') or '').strip())
+
+
 def ficha(it, ficha_publica, *, encargado=''):
     """Une la ficha pública (título, precio, fotos…) con los campos extra opcionales del inventario."""
     hab, ban, gar = _num(it.get('habitaciones')), _num(it.get('banos')), _num(it.get('garajes'))
@@ -124,7 +130,7 @@ def ficha(it, ficha_publica, *, encargado=''):
     return {
         **ficha_publica,
         'key': portales.key_de(it), 'origen': it.get('origen') or '',
-        'en_wasi': en_wasi(it), 'en_rex': en_rex(it), 'codigos_alt': list(it.get('codigos_alt') or []),
+        'en_wasi': en_wasi(it), 'en_rex': en_rex(it), 'en_ml': en_ml(it), 'codigos_alt': list(it.get('codigos_alt') or []),
         'fuente_codigo': it.get('fuente_codigo') or '',
         'tipo_negocio': f"{ficha_publica.get('tipo') or 'Inmueble'} para {op}".strip() if op else (ficha_publica.get('tipo') or ''),
         'lugar': lugar, 'ciudad': ciudad, 'region': region,
@@ -181,7 +187,7 @@ def filtrar(fichas, args, *, mias=None):
             continue
         if fotos and not f.get('fotos'):
             continue
-        if texto and texto not in _norm(' '.join(str(f.get(k) or '') for k in ('titulo', 'codigo', 'zona', 'tipo', 'lugar'))):
+        if texto and texto not in _norm(' '.join(str(f.get(k) or '') for k in ('titulo', 'codigo', 'codigo_ml', 'zona', 'tipo', 'lugar'))):
             continue
         out.append(f)
     orden = args.get('orden') if args.get('orden') in ORDENES else 'reciente'

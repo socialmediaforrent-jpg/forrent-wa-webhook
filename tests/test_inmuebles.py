@@ -625,3 +625,21 @@ def test_ficha_pinta_wasi_sin_enlace_y_ambos_codigos(monkeypatch):
     assert 'Código Rex 2051293926' in h and 'Código Wasi 10597559' in h
     r = cliente('ana').get('/inventario/ver?k=' + quote('c:2051293926'))
     assert r.status_code == 302 and 'c%3A10597559' in r.headers['Location']
+
+
+def test_alianza_solo_ml_muestra_mlv_como_codigo_y_cuenta(monkeypatch):
+    import portales
+    it = {'titulo': 'Apartamento en El Encantado', 'operacion': 'Venta', 'tipo': 'Apartamento', 'zona': 'El Encantado',
+          'precio': 'US$ 85.000', 'codigo': '—', 'codigo_ml': 'MLV-1033098684', 'origen': 'alianza', 'fotos': [FOTO]}
+    d = {'actualizado': '', 'grupos': {'propio': [], 'alianza': [it]}, 'conteos': {'propio': 0, 'alianza': 1}}
+    monkeypatch.setattr(appmod, '_inventario', lambda: json.loads(json.dumps(d)))
+    monkeypatch.setattr(portal_lib, 'load_captaciones', lambda *a, **k: [])
+    assert appmod._portales_derivados(it) == ('mercadolibre',)
+    assert appmod._portales_derivados({**it, 'codigo_ml': ''}) == ()
+    assert appmod._portales_derivados({**it, 'codigo': '2327223429', 'codigo_ml': 'MLV-1'}) == ()
+    h = html(cliente('ana').get('/inventario?lista=aliados'))
+    assert 'ML MLV-1033098684' in h
+    h = html(cliente('ana').get('/inventario?q=MLV-1033098684'))
+    assert 'El Encantado' in h
+    f = html(cliente('ana').get('/inventario/ver?k=' + quote('m:alianza|venta|apartamento|el encantado|85000')))
+    assert 'Código ML MLV-1033098684' in f and 'wz-pn">1/10' in f
