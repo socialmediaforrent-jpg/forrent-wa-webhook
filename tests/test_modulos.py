@@ -99,12 +99,14 @@ def test_modulos_salen_contraidos():
     for slug in ('jose', 'ana', 'herlinda'):
         h = cliente(slug).get('/modulos').get_data(as_text=True)
         bloques = re.findall(r'<details class="sec mod"[^>]*>', h)
-        # «4. Comisiones» va directo a /comisiones, sin desplegable (José, 28-nov 1:57 PM).
-        assert len(bloques) == 4, (slug, bloques)
+        # Ofertas y Comisiones van directo, sin desplegable (José, 28-nov 2:43 PM / 1:57 PM).
+        assert len(bloques) == 3, (slug, bloques)
         keys = re.findall(r'<(?:details|div) class="sec mod(?: mod-directo)?" id="mod-([^"]+)"\s*>', h)
         assert keys == esperados, (slug, keys)
         assert '<div class="sec mod mod-directo" id="mod-comisiones">' in h
+        assert '<div class="sec mod mod-directo" id="mod-operaciones">' in h
         assert re.search(r'<a class="mod-sum mod-cool-sum tono-mod-comisiones" href="/comisiones">', h)
+        assert re.search(r'<a class="mod-sum mod-cool-sum tono-mod-operaciones" href="/ofertas">', h)
         for tag in bloques:
             assert not re.search(r'(?:^|\s)open(?:\s|=|/|>|$)', tag), (slug, tag)
         # Esta pantalla no abre un módulo por hash ni guarda cuál quedó abierto.
@@ -462,35 +464,34 @@ def test_clientes_sin_seguimiento_ni_estadisticas():
         assert 'cli-ficha' in body or 'Embudo' in body or 'cool-kpi' in body or 'En Proceso' in body
 
 
-def test_modulo_ofertas_enviadas_y_recibidas():
-    """«3. Ofertas» (José, 28-nov 2:27 PM): submenú Enviadas y Recibidas; reservas/cierres no se pierden."""
+def test_modulo_ofertas_va_directo_a_todas():
+    """«3. Ofertas» (José, 28-nov 2:43 PM): va directo a /ofertas con Todas marcada; sin submenú."""
     for slug in ('jose', 'ana', 'herlinda', 'cristina'):
         h = cliente(slug).get('/modulos').get_data(as_text=True)
         assert '3. Ofertas' in h and 'Consulta tus ofertas enviadas y las que recibiste.' in h
         assert '3. Operaciones' not in h
         assert 'Ofertas, reservas y cierres.' not in h
-        m = re.search(r'<details class="sec mod" id="mod-operaciones".*?</details>', h, re.S)
+        m = re.search(r'<div class="sec mod mod-directo" id="mod-operaciones".*?</div>\s*</div>', h, re.S)
         assert m, slug
         ops = m.group(0)
-        assert '3. Ofertas' in ops
-        assert 'href="/ofertas?t=enviadas"' in ops and '>Enviadas</h2>' in ops
-        assert 'href="/ofertas?t=recibidas"' in ops and '>Recibidas</h2>' in ops
-        assert 'href="/ofertas?t=todas"' not in ops  # Todas vive en la página, no en el submenú
-        assert 'href="/reservas"' not in ops and 'href="/cierres"' not in ops and 'href="/comisiones"' not in ops
-        assert '>Visitas<' not in ops and 'href="/visitas"' not in ops
-        assert '>Agenda<' not in ops and 'Mis Cierres' not in ops and 'Mis Entregas' not in ops
+        assert 'href="/ofertas"' in ops and '3. Ofertas' in ops
+        assert 'href="/ofertas?t=enviadas"' not in ops and 'href="/ofertas?t=recibidas"' not in ops
+        assert '>Enviadas</h2>' not in ops and '>Recibidas</h2>' not in h.split('4. Comisiones')[0]
         nav = _bottomnav(h)
         assert 'href="/ofertas"' not in nav and 'href="/reservas"' not in nav and 'href="/cierres"' not in nav
         assert 'href="/visitas"' not in nav
-        # Las rutas viejas siguen.
-        assert cliente(slug).get('/ofertas').status_code == 200
-        assert cliente(slug).get('/ofertas?t=realizadas').status_code == 200
+        # /ofertas sin parámetro abre Todas; los filtros siguen.
+        ho = cliente(slug).get('/ofertas').get_data(as_text=True)
+        assert 'href="/ofertas?t=todas" class="on"' in ho
+        assert 'href="/ofertas?t=enviadas"' in ho and 'href="/ofertas?t=recibidas"' in ho
+        he = cliente(slug).get('/ofertas?t=enviadas').get_data(as_text=True)
+        assert 'href="/ofertas?t=enviadas" class="on"' in he
+        hr = cliente(slug).get('/ofertas?t=recibidas').get_data(as_text=True)
+        assert 'href="/ofertas?t=recibidas" class="on"' in hr
+        hz = cliente(slug).get('/ofertas?t=realizadas').get_data(as_text=True)
+        assert 'href="/ofertas?t=enviadas" class="on"' in hz
         assert cliente(slug).get('/reservas').status_code == 200
         assert cliente(slug).get('/cierres').status_code == 200
-        ho = cliente(slug).get('/ofertas?t=enviadas').get_data(as_text=True)
-        assert 'href="/ofertas?t=enviadas" class="on"' in ho
-        assert 'href="/ofertas?t=todas"' in ho  # Todas accesible dentro de la página
-        # Detalle: hay enlace a reservas y a comisiones (aunque no haya ofertas, la lista responde).
     # Desde el detalle de una oferta se llega a reservas y a comisiones.
     from test_bandeja import appmod
     appmod.q("INSERT INTO asesor_ofertas (asesor_slug, tipo, cliente, inmueble, monto, fecha, nota, created_at) VALUES (%s,%s,%s,%s,%s,%s,%s,%s)",

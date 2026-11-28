@@ -1186,11 +1186,9 @@ def _modulos_para(user_or_role):
     # el seguimiento ya vive en cada cliente de Mis Clientes (José, 27-nov 11:41 PM).
     # Eran ítems «En preparación», sin ruta: no se borra pantalla ni código.
 
-    # «3. Ofertas» (José, 28-nov 2:27 PM): submenú Enviadas y Recibidas.
-    # Reservas y cierres no se borran: siguen /reservas, /cierres y Comisiones, y el detalle de la oferta.
-    # Actividades sale de este módulo (pasa a Más si no está en otro). Visitas sigue en Clientes.
-    ops = [s('Enviadas', '/ofertas?t=enviadas'),
-           s('Recibidas', '/ofertas?t=recibidas')]
+    # «3. Ofertas» (José, 28-nov 2:43 PM): sin submenú, la tarjeta va directo a /ofertas (pestaña Todas).
+    # Enviadas, Recibidas y Todas viven en la página. Reservas y cierres siguen en sus rutas y en el detalle.
+    ops = []
 
     # «Estadísticas de Comisiones» se oculta del menú (José, 27-nov 11:41 PM).
     # Era un ítem «En preparación», sin ruta: no se borra pantalla ni código.
@@ -1215,7 +1213,7 @@ def _modulos_para(user_or_role):
          'secciones': cli},
         {'n': 3, 'key': 'operaciones', 'titulo': 'Ofertas', 'icon': 'calendar',
          'descripcion': 'Consulta tus ofertas enviadas y las que recibiste.',
-         'secciones': ops},
+         'href': '/ofertas', 'secciones': ops},
         {'n': 4, 'key': 'comisiones', 'titulo': 'Comisiones', 'icon': 'cash',
          'descripcion': 'Consulta tus comisiones y el estado de tus cierres.',
          'href': '/comisiones', 'secciones': com},
@@ -4646,9 +4644,9 @@ def ofertas():
             except Exception:
                 log.exception('crm oferta')
             return redirect(f'/ofertas/{oid}' if oid else f'/ofertas?t={tipo}&ok=1')
-    t = (request.args.get('t') or 'recibidas').lower()
+    t = (request.args.get('t') or 'todas').lower()
     # «Todas» (José, 28-nov): recibidas y realizadas/enviadas juntas, con el tipo en cada fila.
-    # Queda en la página (admin, líder y asesor); el módulo solo lista Enviadas y Recibidas (28-nov 2:27 PM).
+    # Sin parámetro, y al tocar «3. Ofertas», abre Todas (José, 28-nov 2:43 PM). ?t=enviadas/recibidas/realizadas siguen.
     t = ('todas' if t.startswith('toda')
          else 'realizada' if t.startswith('realizada') or t.startswith('enviada')
          else 'recibida')
