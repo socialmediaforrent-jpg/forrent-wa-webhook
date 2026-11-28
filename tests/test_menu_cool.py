@@ -95,8 +95,9 @@ def test_modulos_tiene_estilo_cool():
     assert 'body.page-modulos .mod-cool-sum{min-height:64px;flex:none' in css
     assert _botones(_bottomnav(html)) == ['Inicio', 'Módulos', 'Mensajes', 'Más']
     assert re.search(r'href="/modulos"[^>]*class="on"', _bottomnav(html))
-    # Siguen cerrados y con las mismas subopciones.
-    assert len(re.findall(r'<details class="sec mod" id="mod-[^"]+"\s*>', html)) == 5
+    # Cuatro desplegables cerrados; Comisiones es un enlace directo a /comisiones.
+    assert len(re.findall(r'<details class="sec mod" id="mod-[^"]+"\s*>', html)) == 4
+    assert 'id="mod-comisiones"' in html and 'href="/comisiones"' in html
     assert 'En preparación' in html
 
 

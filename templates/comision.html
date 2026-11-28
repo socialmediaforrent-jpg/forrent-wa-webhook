@@ -9,11 +9,6 @@
 {% if ok %}<p class="alert ok">{{ ok }}</p>{% endif %}
 {% if err %}<p class="alert err">{{ err }}</p>{% endif %}
 <p><span class="pill com-pill est-{{ c.estado_clave }}">{{ c.estado }}</span>{% if c.historico %} <span class="pill asig">Historial</span>{% endif %}</p>
-{% if c.alertas %}
-<ul class="com-al-list">
-  {% for t, txt in c.alertas %}<li class="com-al al-{{ t }}"><div><b>{{ titulos.get(t, t) }}</b><span>{{ txt }}</span></div></li>{% endfor %}
-</ul>
-{% endif %}
 
 <section class="sec">
   <h2>Cierre</h2>

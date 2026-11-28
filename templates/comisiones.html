@@ -8,13 +8,11 @@
 {% if ok %}<p class="alert ok">{{ ok }}</p>{% endif %}
 {% if err %}<p class="alert bad">{{ err }}</p>{% endif %}
 
-<section class="sec com-agenda" aria-label="Pendiente y lo que viene">
-  <h2>Pendiente y lo que viene</h2>
-  <p class="muted com-agenda-lead">Lo que hay que cobrar y los cierres que vienen, agrupados por asesor y ordenados por fecha.</p>
-  {% if not agenda %}
-  <div class="empty">No hay pagos ni cierres pendientes en tu alcance.</div>
+{% macro ag_lista(grupos, vacio) %}
+  {% if not grupos %}
+  <div class="empty">{{ vacio }}</div>
   {% else %}
-  {% for grupo in agenda %}
+  {% for grupo in grupos %}
   <div class="com-ag-grupo">
     <h3 class="com-ag-asesor">{{ grupo.asesor_nombre }}</h3>
     <ul class="com-ag-list">
@@ -65,6 +63,17 @@
   </div>
   {% endfor %}
   {% endif %}
+{% endmacro %}
+<section class="sec com-agenda com-pendiente" aria-label="Pendiente">
+  <h2>Pendiente</h2>
+  <p class="muted com-agenda-lead">Cobros vencidos o de hoy y cierres firmados sin cobrar, por asesor y fecha.</p>
+  {{ ag_lista(pendiente, 'Nada pendiente.') }}
+</section>
+
+<section class="sec com-agenda com-viene" aria-label="Lo que viene">
+  <h2>Lo que viene</h2>
+  <p class="muted com-agenda-lead">Cuotas por cobrar y próximos cierres, por asesor y fecha.</p>
+  {{ ag_lista(viene, 'No hay cuotas ni cierres próximos.') }}
   {% if gestor %}
   <details class="com-ag-nuevo">
     <summary class="btn-sum">+ Registrar próximo cierre</summary>
@@ -97,18 +106,6 @@
   {% endif %}
 </section>
 
-{% if alertas %}
-<section class="sec com-alertas" aria-label="Alertas">
-  <h2>Alertas ({{ alertas|length }})</h2>
-  <ul class="com-al-list">
-  {% for a in alertas[:12] %}
-    <li class="com-al al-{{ a.tipo }}"><a href="/comisiones/{{ a.id }}"><b>{{ a.titulo }}</b> · {{ a.codigo }}<span>{{ a.txt }}</span></a></li>
-  {% endfor %}
-  </ul>
-  {% if alertas|length > 12 %}<p class="muted">Y {{ alertas|length - 12 }} más dentro de cada comisión.</p>{% endif %}
-</section>
-{% endif %}
-
 <nav class="tabs" aria-label="Filtro">
   <a href="/comisiones?t=abiertas" class="{{ 'on' if t=='abiertas' else '' }}">Abiertas ({{ n_abiertas }})</a>
   <a href="/comisiones?t=pagadas" class="{{ 'on' if t=='pagadas' else '' }}">Pagadas ({{ n_pagadas }})</a>
@@ -126,7 +123,6 @@
       {% if gestor %}<span class="dot">·</span><span>For Rent {{ usd(c.monto_forrent) }}</span>
       {% else %}<span class="dot">·</span><span>Tu comisión {{ usd(c.asesor_total) if c.asesor_total is not none else 'por confirmar' }}</span>{% endif %}
     </span>
-    {% if c.alertas %}<span class="com-badge">{{ c.alertas|length }} alerta{{ 's' if c.alertas|length > 1 else '' }}</span>{% endif %}
   </a></li>
 {% endfor %}
 </ul>

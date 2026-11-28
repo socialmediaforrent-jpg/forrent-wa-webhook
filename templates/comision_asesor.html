@@ -4,7 +4,6 @@
 <h1 class="page">{{ c.codigo or 'Cierre sin código' }}</h1>
 {% if ok %}<p class="alert ok">{{ ok }}</p>{% endif %}
 <p><span class="pill com-pill est-{{ c.estado_clave }}">{{ c.estado }}</span></p>
-{% for t, txt in c.alertas %}<p class="alert">{{ txt }}</p>{% endfor %}
 <section class="sec">
   <dl class="cf-filas">
     <div><dt>Inmueble</dt><dd>{{ c.inmueble or '—' }}</dd></div>

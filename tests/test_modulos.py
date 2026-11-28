@@ -95,9 +95,12 @@ def test_modulos_salen_contraidos():
     for slug in ('jose', 'ana', 'herlinda'):
         h = cliente(slug).get('/modulos').get_data(as_text=True)
         bloques = re.findall(r'<details class="sec mod"[^>]*>', h)
-        assert len(bloques) == 5, (slug, bloques)
-        keys = re.findall(r'<details class="sec mod" id="mod-([^"]+)"\s*>', h)
+        # «4. Comisiones» va directo a /comisiones, sin desplegable (José, 28-nov 1:57 PM).
+        assert len(bloques) == 4, (slug, bloques)
+        keys = re.findall(r'<(?:details|div) class="sec mod(?: mod-directo)?" id="mod-([^"]+)"\s*>', h)
         assert keys == esperados, (slug, keys)
+        assert '<div class="sec mod mod-directo" id="mod-comisiones">' in h
+        assert re.search(r'<a class="mod-sum mod-cool-sum tono-mod-comisiones" href="/comisiones">', h)
         for tag in bloques:
             assert not re.search(r'(?:^|\s)open(?:\s|=|/|>|$)', tag), (slug, tag)
         # Esta pantalla no abre un módulo por hash ni guarda cuál quedó abierto.

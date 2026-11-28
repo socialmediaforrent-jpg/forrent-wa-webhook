@@ -72,7 +72,7 @@ def test_estado_y_alertas_at010(monkeypatch):
     u = comisiones.calcular(comisiones.cargar(appmod.q, _id('SIN-CODIGO-2')), date(2026, 11, 28))
     assert u['estado'] == 'Pagada' and not any(a[0] == 'reparto' for a in u['alertas'])
     h = cliente('jose').get('/comisiones').get_data(as_text=True)
-    assert 'Cuota vencida' in h and 'AT-010' in h and 'Reparto que no suma' not in h
+    assert 'Cuota 1 vencida' in h and 'AT-010' in h and 'Reparto que no suma' not in h and 'Alertas' not in h
 
 
 def test_codigo_unico_obligatorio(monkeypatch):
@@ -220,10 +220,16 @@ def test_cierre_desde_ficha_del_cliente(monkeypatch):
 
 
 def test_modulo_comisiones_en_menu():
-    h = cliente('cristina').get('/modulos').get_data(as_text=True)
-    assert 'href="/comisiones"' in h and 'Mis Comisiones' in h and 'href="/comisiones/nueva"' not in h
-    ha = cliente('ana').get('/modulos').get_data(as_text=True)
-    assert 'href="/comisiones/nueva"' in ha
+    """«4. Comisiones» va directo a /comisiones, sin submenú; «+ Cargar planilla» vive en la página."""
+    for slug in ('cristina', 'ana', 'jose'):
+        h = cliente(slug).get('/modulos').get_data(as_text=True)
+        main = re.search(r'<main.*?</main>', h, re.S).group(0)
+        assert 'href="/comisiones"' in main and 'href="/comisiones/nueva"' not in main, slug
+        assert 'Mis Comisiones' not in main and 'Cargar planilla' not in main, slug
+        nav = re.search(r'<nav class="bottomnav".*?</nav>', h, re.S).group(0)
+        assert '/comisiones/nueva' not in nav and 'Cargar planilla' not in nav, slug
+    assert 'href="/comisiones/nueva"' in cliente('ana').get('/comisiones').get_data(as_text=True)
+    assert 'href="/comisiones/nueva"' not in cliente('cristina').get('/comisiones').get_data(as_text=True)
 
 
 def test_historial_sin_alerta_de_reparto(monkeypatch):
@@ -233,7 +239,7 @@ def test_historial_sin_alerta_de_reparto(monkeypatch):
     u = comisiones.calcular(comisiones.cargar(appmod.q, _id('SIN-CODIGO-2')), date(2026, 11, 28))
     assert not any(a[0] == 'reparto' for a in u['alertas']) and u['cuadrado_presidencia']
     h = cliente('jose').get('/comisiones').get_data(as_text=True)
-    assert 'Reparto que no suma' not in h and 'Cuota vencida' in h and 'AT-010' in h
+    assert 'Reparto que no suma' not in h and 'Cuota 1 vencida' in h and 'AT-010' in h
     hd = cliente('jose').get(f"/comisiones/{_id('SIN-CODIGO-2')}").get_data(as_text=True)
     assert 'Cuadrado por Presidencia (28-nov-2026)' in hd and 'El reparto suma' not in hd
 
@@ -295,8 +301,14 @@ def _sembrar_proximos(monkeypatch):
     return r['creadas']
 
 
+def _seccion(h, titulo, siguiente):
+    i = h.index(f'<h2>{titulo}</h2>')
+    j = h.index(siguiente, i) if siguiente else len(h)
+    return h[i:j]
+
+
 def test_agenda_pendiente_y_lo_que_viene(monkeypatch):
-    """Los 5 puntos de José: 2 cuotas AT-010, cierre sin planilla de Wilmer, 2 próximos cierres en tabla."""
+    """José 28-nov 1:56 PM: dos secciones separadas y sin bloque de Alertas."""
     _limpia()
     _importar(monkeypatch)
     body = {'cliente_id': 'wilmer_torres_20261118', 'cliente': 'Wilmer Torres', 'asesor_slug': 'ana',
@@ -304,36 +316,65 @@ def test_agenda_pendiente_y_lo_que_viene(monkeypatch):
     monkeypatch.setenv('PORTAL_SYNC_KEY', KEY)
     wr = appmod.app.test_client().post('/admin/comisiones/cierre', headers={'X-Portal-Sync-Key': KEY}, json=body).get_json()
     assert wr['creada'] is True
-    pids = _sembrar_proximos(monkeypatch)
+    _sembrar_proximos(monkeypatch)
+    monkeypatch.setattr(appmod, '_hoy_caracas', lambda: date(2026, 11, 28))
 
     h = cliente('jose').get('/comisiones').get_data(as_text=True)
-    assert 'Pendiente y lo que viene' in h
-    assert h.find('Pendiente y lo que viene') < h.find('Alertas')
-    # Agrupados por asesor: Ana, luego Cristina (1-dic), luego Herlinda (4-dic)
-    i_ana = h.find('Ana')
-    i_cp = h.find('Cristina Paiva')
-    i_hg = h.find('Herlinda Guerrero')
-    assert 0 < i_ana < i_cp < i_hg
-    assert 'Cuota 1 vencida' in h and '24 nov 2026' in h and 'AT-010' in h
-    assert 'Cuota 2' in h and '26 dic 2026' in h
-    assert 'Wilmer Torres' in h and 'Cierre sin planilla' in h and 'Monto sin definir' in h
-    assert 'US$ 2.187,50' in h
-    assert 'Leidy Repillosa' in h and 'Jin Yang' in h and 'Próximo cierre' in h and '29-nov' in h
-    assert 'Maite Pineda Forgione' in h and 'Wasi 10476142' in h and '1 dic 2026' in h
-    assert 'Reparto que no suma' not in h
-    # No montos inventados en los próximos ni en Wilmer (solo las cuotas de AT-010 traen US$)
-    # Herlinda y Cristina: el texto dice monto sin definir, no un US$ de canon.
-    assert h.lower().count('monto sin definir') >= 3
+    assert 'Pendiente y lo que viene' not in h and 'Alertas' not in h and 'com-al-list' not in h
+    assert h.index('<h2>Pendiente</h2>') < h.index('<h2>Lo que viene</h2>') < h.index('class="tabs"')
+    pend = _seccion(h, 'Pendiente', '<h2>Lo que viene</h2>')
+    viene = _seccion(h, 'Lo que viene', 'class="tabs"')
+    # Pendiente: cuota 1 vencida AT-010 y Wilmer sin planilla
+    assert 'Cuota 1 vencida' in pend and '24 nov 2026' in pend and 'Vencida' in pend and 'US$ 2.187,50' in pend
+    assert 'Wilmer Torres' in pend and 'Cierre sin planilla' in pend and 'monto sin definir' in pend
+    assert 'Cuota 2' not in pend and 'Maite' not in pend and 'Leidy' not in pend
+    # Lo que viene: cuota 2 26-dic, Maite 1-dic (Cristina), Leidy 4-dic (Herlinda), agrupado y por fecha
+    assert 'Cuota 2' in viene and '26 dic 2026' in viene
+    assert 'Maite Pineda Forgione' in viene and '1 dic 2026' in viene and 'Próximo cierre' in viene
+    assert 'Leidy Repillosa' in viene and 'Jin Yang' in viene and '4 dic 2026' in viene and '29-nov' in viene
+    assert 'Wilmer' not in viene and 'Cuota 1' not in viene
+    assert viene.index('Cristina Paiva') < viene.index('Herlinda Guerrero') < viene.index('Ana Teixeira')
+    # Sin duplicados: cada punto una sola vez en la página de agenda
+    assert h.count('Cuota 1 vencida') == 1 and h.count('Wilmer Torres.') == 1
+    assert 'Reparto que no suma' not in h and 'alerta' not in h.split('class="tabs"')[1]
 
-    # Ana (líder) ve lo de su equipo; Cristina solo lo suyo
+    # Ana (líder) ve lo de su equipo; Cristina solo lo suyo y sin montos de la cuota
     ha = cliente('ana').get('/comisiones').get_data(as_text=True)
     assert 'Mayoral' in ha and 'Wilmer Torres' in ha and 'Leidy Repillosa' in ha and 'Maite Pineda' in ha
     hc = cliente('cristina').get('/comisiones').get_data(as_text=True)
-    assert 'Maite Pineda Forgione' in hc and 'Próximo cierre' in hc
+    assert 'Maite Pineda Forgione' in _seccion(hc, 'Lo que viene', 'class="tabs"')
     assert 'Wilmer Torres' not in hc and 'Leidy Repillosa' not in hc and 'AT-010' not in hc
+    assert 'Ya se firmó' not in hc and 'Registrar próximo cierre' not in hc
     hh = cliente('herlinda').get('/comisiones').get_data(as_text=True)
-    assert 'Leidy Repillosa' in hh and 'Jin Yang' in hh
-    assert 'Maite Pineda' not in hh and 'AT-010' not in hh
+    assert 'Leidy Repillosa' in hh and 'Maite Pineda' not in hh and 'AT-010' not in hh
+
+
+def test_agenda_regla_de_fechas():
+    """Hoy o antes → Pendiente; futuro → Lo que viene; cierre firmado sin planilla → Pendiente."""
+    hoy = date(2026, 11, 28)
+    c = {'id': 1, 'codigo': 'AT-010', 'asesor_slug': 'ana', 'asesor_nombre': 'Ana', 'inmueble': 'X',
+         'estado_clave': 'pendiente', 'alertas': [],
+         'cuotas': [{'n': 1, 'estado': 'pendiente', 'fecha_prevista': '2026-11-28', 'monto': 10, 'asesor_monto': 4},
+                    {'n': 2, 'estado': 'pendiente', 'fecha_prevista': '2026-11-29', 'monto': 10, 'asesor_monto': 4},
+                    {'n': 3, 'estado': 'cobrada', 'fecha_prevista': '2026-11-01', 'monto': 10}]}
+    w = {'id': 2, 'codigo': None, 'asesor_slug': 'ana', 'asesor_nombre': 'Ana', 'inmueble': 'Y', 'cliente': 'W',
+         'estado_clave': 'sin_planilla', 'fecha_reserva': '2026-12-15', 'cuotas': [], 'alertas': []}
+    prox = [{'id': 9, 'estado': 'proximo', 'asesor_slug': 'cristina', 'asesor_nombre': 'Cristina',
+             'fecha_prevista': '2026-11-28', 'cliente': 'Hoy'},
+            {'id': 10, 'estado': 'proximo', 'asesor_slug': 'cristina', 'asesor_nombre': 'Cristina',
+             'fecha_prevista': '2026-12-01', 'cliente': 'Futuro'}]
+    pend, viene = comisiones.agenda([c, w], prox, hoy)
+    flat = lambda g: [(p['kind'], p.get('cuota_n'), p.get('cliente')) for x in g for p in x['puntos']]
+    fp, fv = flat(pend), flat(viene)
+    assert ('cuota', 1, '') in fp and ('sin_planilla', None, 'W') in fp and ('proximo_cierre', None, 'Hoy') in fp
+    assert ('cuota', 2, '') in fv and ('proximo_cierre', None, 'Futuro') in fv
+    assert not any(k == 'cuota' and n == 3 for k, n, _ in fp + fv)
+    txt = [p['txt'] for x in pend for p in x['puntos'] if p['kind'] == 'cuota'][0]
+    assert 'vence hoy' in txt and 'US$ 10,00' in txt
+    # Vista del asesor: su parte, nunca el monto de la cuota
+    pend_a, _ = comisiones.agenda([c], [], hoy, asesor='ana')
+    ta = pend_a[0]['puntos'][0]['txt']
+    assert 'tu parte US$ 4,00' in ta and 'US$ 10,00' not in ta
 
 
 def test_proximo_se_edita_y_se_convierte_en_comision(monkeypatch):
@@ -370,3 +411,13 @@ def test_proximo_se_edita_y_se_convierte_en_comision(monkeypatch):
     assert 'Se corrió desde el 29-nov' in h
     # El ítem de Maite en la agenda ahora es cierre sin planilla, no "Próximo cierre" junto a Wasi en un próximo
     assert h.count('Próximo cierre') == 1
+
+
+def test_detalle_sin_bloque_de_alertas(monkeypatch):
+    _limpia()
+    _importar(monkeypatch)
+    cid = _id('AT-010')
+    h = cliente('jose').get(f'/comisiones/{cid}').get_data(as_text=True)
+    assert 'com-al-list' not in h and 'Cuota vencida' not in h and 'Pendiente' in h
+    hc = cliente('ana').get(f'/comisiones/{cid}').get_data(as_text=True)
+    assert 'com-al-list' not in hc

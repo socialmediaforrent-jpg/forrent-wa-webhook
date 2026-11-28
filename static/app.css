@@ -835,3 +835,13 @@ a.inv-row{text-decoration:none;color:inherit}
 .com-ag-cierre{margin-left:auto}
 .com-ag-nuevo{margin-top:10px}
 
+div.mod.mod-directo{background:transparent;box-shadow:none;padding:0}
+.mod-directo>a.mod-cool-sum{text-decoration:none;color:inherit}
+.mod-directo>a.mod-cool-sum:active{background:#fafbfc}
+.com-agenda.com-viene{margin-top:4px}
+.com-ag.al-transito>a,.com-ag.al-transito>div{border-left-color:#d92d20}
+.com-ag.al-sin_pagar>a,.com-ag.al-sin_pagar>div,.com-ag.al-comprobante>a,.com-ag.al-comprobante>div{border-left-color:#f0a05a}
+.com-ag.al-reparto>a,.com-ag.al-reparto>div{border-left-color:#7b5ea7}
+.com-est.est-transito{background:#fef3f2;color:#b42318}
+.com-est.est-sin_pagar,.com-est.est-comprobante{background:#fff4e8;color:#a24b00}
+.com-est.est-reparto{background:#f4f0fb;color:#5b3f8c}

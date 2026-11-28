@@ -515,74 +515,8 @@ def _item(kind, fecha, asesor_slug, asesor_nombre, **extra):
     return d
 
 
-def agenda(comisiones_calc, proximos, hoy=None):
-    """Lista lo pendiente y lo que viene: cuotas abiertas, cierres sin planilla y próximos cierres.
-    Agrupado por asesor, ordenado por fecha (el grupo, por su fecha más cercana)."""
-    hoy = hoy or date.today()
-    items = []
-    for c in comisiones_calc or []:
-        if c.get('estado_clave') == 'pagada':
-            continue
-        slug = c.get('asesor_slug') or ''
-        nom = c.get('asesor_nombre') or slug
-        codigo = c.get('codigo') or 'Sin código'
-        inm = c.get('inmueble') or '—'
-        titulo = f'{inm} ({codigo})' if c.get('codigo') else inm
-        if c.get('estado_clave') == 'sin_planilla' or not (c.get('cuotas') or []):
-            f = c.get('fecha_reserva') or c.get('fecha_firma') or (c.get('created_at') or '')[:10]
-            cli = c.get('cliente') or ''
-            txt = 'Cierre registrado sin planilla: pago pendiente, monto sin definir.'
-            if cli:
-                txt = f'{cli}. {txt}'
-            items.append(_item(
-                'sin_planilla', f, slug, nom, estado='Cierre sin planilla', estado_clave='sin_planilla',
-                titulo=titulo, txt=txt, monto_txt='Monto sin definir', href=f"/comisiones/{c['id']}",
-                comision_id=c['id'], cliente=cli, inmueble=inm, tipo=c.get('tipo') or ''))
-            continue
-        for cu in c.get('cuotas') or []:
-            if cu.get('estado') == 'cobrada':
-                continue
-            fp = cu.get('fecha_prevista') or ''
-            d = _d(fp)
-            n = cu.get('n')
-            if d:
-                dias = (d - hoy).days
-                if dias < 0:
-                    est, clave = 'Vencida', 'vencida'
-                    etxt = f'Cuota {n} vencida desde el {fecha_corta(fp)}'
-                elif dias <= DIAS_AVISO_CUOTA:
-                    est, clave = 'Próxima', 'proxima'
-                    etxt = f'Cuota {n} vence el {fecha_corta(fp)}' + (f' (faltan {dias} día(s))' if dias else ' (hoy)')
-                else:
-                    est, clave = 'Pendiente', 'pendiente'
-                    etxt = f'Cuota {n} · {fecha_corta(fp)}'
-            else:
-                est, clave, etxt = 'Pendiente', 'pendiente', f'Cuota {n}'
-            monto = usd(cu.get('monto')) if cu.get('monto') is not None else 'Monto sin definir'
-            items.append(_item(
-                'cuota', fp, slug, nom, estado=est, estado_clave=clave, titulo=titulo,
-                txt=f'{etxt}' + (f' · {monto}' if monto and monto != '—' else ''),
-                monto_txt=monto, href=f"/comisiones/{c['id']}", comision_id=c['id'],
-                cliente=c.get('cliente') or '', inmueble=inm, tipo=c.get('tipo') or '', cuota_n=n))
-    for p in proximos or []:
-        if (p.get('estado') or 'proximo') != 'proximo':
-            continue
-        cli = p.get('cliente') or ''
-        inm = p.get('inmueble') or '—'
-        tipo = p.get('tipo') or ''
-        titulo = f'{cli or inm}' + (f' · {inm}' if cli and inm and inm != '—' else '')
-        nota = (p.get('nota') or '').strip()
-        txt = (f'{tipo}. ' if tipo else '') + 'Aún no está firmado. Monto sin definir.'
-        if nota:
-            txt = f'{txt} {nota}'
-        items.append(_item(
-            'proximo_cierre', p.get('fecha_prevista') or '', p.get('asesor_slug') or '',
-            p.get('asesor_nombre') or p.get('asesor_slug') or '', estado='Próximo cierre',
-            estado_clave='proximo_cierre', titulo=titulo, txt=txt, monto_txt='Monto sin definir',
-            href=f"/comisiones/proximos/{p['id']}", comision_id=p.get('comision_id'),
-            proximo_id=p['id'], cliente=cli, inmueble=inm, tipo=tipo, nota=nota,
-            fecha_prevista=p.get('fecha_prevista') or '', cliente_id=p.get('cliente_id') or ''))
-    items.sort(key=lambda x: (x.get('fecha') or '9999-99-99', x.get('asesor_nombre') or '', x.get('cuota_n') or 0))
+def _agrupar(items):
+    items = sorted(items, key=lambda x: (x.get('fecha') or '9999-99-99', x.get('orden', 5), x.get('cuota_n') or 0))
     grupos, visto = [], {}
     for it in items:
         k = it['asesor_slug'] or it['asesor_nombre']
@@ -592,3 +526,98 @@ def agenda(comisiones_calc, proximos, hoy=None):
         visto[k]['puntos'].append(it)
     return grupos
 
+
+ETIQUETA_EXTRA = {'transito': 'Efectivo en tránsito', 'sin_pagar': 'Pago al asesor pendiente',
+                  'comprobante': 'Falta comprobante', 'reparto': 'Reparto que no suma'}
+
+
+def agenda(comisiones_calc, proximos, hoy=None, asesor=None):
+    """Devuelve (pendiente, lo_que_viene), cada uno agrupado por asesor y ordenado por fecha.
+    Pendiente: fecha hoy o anterior, o cierre firmado sin cobrar (sin planilla), y todo lo que antes era alerta.
+    Lo que viene: cuotas con fecha futura y próximos cierres con fecha futura.
+    asesor: slug del asesor que mira (solo ve su parte, sin montos de la cuota ni avisos internos)."""
+    hoy = hoy or date.today()
+    pend, viene = [], []
+    for c in comisiones_calc or []:
+        slug = c.get('asesor_slug') or ''
+        if asesor and slug != asesor:
+            continue
+        nom = c.get('asesor_nombre') or slug
+        inm = c.get('inmueble') or '—'
+        titulo = f"{inm} ({c['codigo']})" if c.get('codigo') else inm
+        base = dict(href=f"/comisiones/{c['id']}", comision_id=c['id'], cliente=c.get('cliente') or '',
+                    inmueble=inm, tipo=c.get('tipo') or '')
+        if not asesor:
+            # Avisos internos que no son cuotas ni el cierre sin planilla (antes «Alertas»).
+            for tipo, txt in c.get('alertas') or []:
+                if tipo in ETIQUETA_EXTRA:
+                    pend.append(_item('aviso', (c.get('fecha_firma') or c.get('fecha_reserva') or '')[:10] or None,
+                                      slug, nom, estado=ETIQUETA_EXTRA[tipo], estado_clave=tipo, titulo=titulo,
+                                      txt=txt, orden=7, **base))
+        if c.get('estado_clave') == 'pagada':
+            continue
+        if c.get('estado_clave') == 'sin_planilla' or not (c.get('cuotas') or []):
+            f = c.get('fecha_reserva') or c.get('fecha_firma') or (c.get('created_at') or '')[:10]
+            cli = c.get('cliente') or ''
+            txt = ('Cierre firmado sin planilla: pago pendiente, monto sin definir.'
+                   + ('' if asesor else ' El líder debe cargar la planilla con el código único y el PDF.'))
+            if cli:
+                txt = f'{cli}. {txt}'
+            pend.append(_item('sin_planilla', f, slug, nom, estado='Cierre sin planilla', estado_clave='sin_planilla',
+                              titulo=titulo, txt=txt, orden=2, **base))
+            continue
+        for cu in c.get('cuotas') or []:
+            if cu.get('estado') == 'cobrada':
+                continue
+            fp = cu.get('fecha_prevista') or ''
+            d = _d(fp)
+            n = cu.get('n')
+            if asesor:
+                m = cu.get('asesor_monto')
+                monto = f'tu parte {usd(m)}' if m is not None else 'tu parte por confirmar'
+            else:
+                monto = usd(cu.get('monto')) if cu.get('monto') is not None else 'monto sin definir'
+            if cu.get('estado') == 'en_transito':
+                extra = ' · efectivo en tránsito'
+            elif cu.get('estado') == 'parcial':
+                extra = ' · cobro parcial'
+            else:
+                extra = ''
+            if not d or d <= hoy:
+                if d and d < hoy:
+                    est, clave, etxt = 'Vencida', 'vencida', f'Cuota {n} vencida desde el {fecha_corta(fp)}, sin cobro registrado'
+                elif d:
+                    est, clave, etxt = 'Vence hoy', 'vencida', f'Cuota {n} vence hoy'
+                else:
+                    est, clave, etxt = 'Pendiente', 'pendiente', f'Cuota {n} sin fecha prevista'
+                pend.append(_item('cuota', fp or None, slug, nom, estado=est, estado_clave=clave, titulo=titulo,
+                                  txt=f'{etxt} · {monto}{extra}', cuota_n=n, orden=1, **base))
+            else:
+                dias = (d - hoy).days
+                if dias <= DIAS_AVISO_CUOTA:
+                    est, clave = 'Próxima', 'proxima'
+                    etxt = f'Cuota {n} vence el {fecha_corta(fp)} (faltan {dias} día{"s" if dias > 1 else ""})'
+                else:
+                    est, clave, etxt = 'Por cobrar', 'pendiente', f'Cuota {n} · {fecha_corta(fp)}'
+                viene.append(_item('cuota', fp, slug, nom, estado=est, estado_clave=clave, titulo=titulo,
+                                   txt=f'{etxt} · {monto}{extra}', cuota_n=n, orden=1, **base))
+    for p in proximos or []:
+        if (p.get('estado') or 'proximo') != 'proximo':
+            continue
+        if asesor and (p.get('asesor_slug') or '') != asesor:
+            continue
+        cli = p.get('cliente') or ''
+        inm = p.get('inmueble') or '—'
+        tipo = p.get('tipo') or ''
+        titulo = f'{cli or inm}' + (f' · {inm}' if cli and inm and inm != '—' else '')
+        nota = (p.get('nota') or '').strip()
+        txt = (f'{tipo}. ' if tipo else '') + 'Aún no está firmado. Monto sin definir.' + (f' {nota}' if nota else '')
+        fp = p.get('fecha_prevista') or ''
+        d = _d(fp)
+        it = _item('proximo_cierre', fp, p.get('asesor_slug') or '', p.get('asesor_nombre') or p.get('asesor_slug') or '',
+                   estado='Próximo cierre' if (d and d > hoy) else 'Cierre por confirmar',
+                   estado_clave='proximo_cierre', titulo=titulo, txt=txt, href='', comision_id=p.get('comision_id'),
+                   proximo_id=p['id'], cliente=cli, inmueble=inm, tipo=tipo, nota=nota, fecha_prevista=fp,
+                   cliente_id=p.get('cliente_id') or '', orden=3)
+        (viene if (d and d > hoy) else pend).append(it)
+    return _agrupar(pend), _agrupar(viene)

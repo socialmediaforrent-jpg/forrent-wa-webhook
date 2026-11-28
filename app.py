@@ -1116,6 +1116,8 @@ def _hrefs_en_modulos(user_or_role):
             walk(it.get('hijos'))
 
     for mod in _modulos_para(user_or_role):
+        if mod.get('href'):
+            hrefs.add(mod['href'])  # módulo de enlace directo (4. Comisiones)
         walk(mod.get('secciones'))
     return hrefs
 
@@ -1196,10 +1198,8 @@ def _modulos_para(user_or_role):
     # Era un ítem «En preparación», sin ruta: no se borra pantalla ni código.
     # «4. Comisiones» (José, 28-nov): registro de cierres y comisiones con cuotas, cobros y pagos.
     # El asesor ve solo su comisión; el líder carga la planilla; Presidencia ve todo.
-    if admin or lider:
-        com = [s('Comisiones', '/comisiones'), s('Cargar planilla', '/comisiones/nueva')]
-    else:
-        com = [s('Mis Comisiones', '/comisiones')]
+    # Sin submenú (José, 28-nov 1:57 PM): la tarjeta va directo a /comisiones; «+ Cargar planilla» vive en esa página.
+    com = []
 
     ren = [s('Estatus Activo / Inactivo', None, 'Llega en la etapa 7.'),
            s('Puntaje por Captaciones', None, 'Llega en la etapa 7.'),
@@ -1220,7 +1220,7 @@ def _modulos_para(user_or_role):
          'secciones': ops},
         {'n': 4, 'key': 'comisiones', 'titulo': 'Comisiones', 'icon': 'cash',
          'descripcion': 'Consulta tus comisiones y el estado de tus cierres.',
-         'secciones': com},
+         'href': '/comisiones', 'secciones': com},
         {'n': 5, 'key': 'rendimiento', 'titulo': 'Rendimiento', 'icon': 'chart',
          'descripcion': 'El desempeño de tu equipo y tus puntajes, en un vistazo.',
          'secciones': ren},
@@ -4880,15 +4880,10 @@ def comisiones_lista():
     for r in rows:
         comisiones.calcular(r, hoy, adj)
     prox = comisiones.listar_proximos(q, alc)
-    agenda = comisiones.agenda(rows, prox, hoy)
+    # «Pendiente» y «Lo que viene» (José, 28-nov 1:56 PM). Lo que antes era alerta entra en «Pendiente».
+    pendiente, viene = comisiones.agenda(rows, prox, hoy, asesor=None if gestor else u['user'])
     if not gestor:
         rows = [_com_vista_asesor(r, u['user']) for r in rows]
-    alertas = []
-    for r in rows:
-        for tipo, txt in r.get('alertas') or []:
-            alertas.append({'tipo': tipo, 'titulo': comisiones.TITULO_ALERTA.get(tipo, tipo), 'txt': txt,
-                            'codigo': r.get('codigo') or 'Sin código', 'id': r['id'], 'inmueble': r.get('inmueble') or ''})
-    alertas.sort(key=lambda a: comisiones.ORDEN_ALERTA.index(a['tipo']) if a['tipo'] in comisiones.ORDEN_ALERTA else 99)
     t = request.args.get('t') or 'abiertas'
     abiertas = [r for r in rows if r.get('estado_clave') != 'pagada']
     pagadas = [r for r in rows if r.get('estado_clave') == 'pagada']
@@ -4898,7 +4893,7 @@ def comisiones_lista():
           }.get(request.args.get('ok') or '', '')
     return _hdr(render_template(
         'comisiones.html', filas=filas, t=t, n_abiertas=len(abiertas), n_pagadas=len(pagadas), n_todas=len(rows),
-        alertas=alertas, agenda=agenda, gestor=gestor, usd=comisiones.usd, fecha_fmt=comisiones.fecha_fmt,
+        pendiente=pendiente, viene=viene, gestor=gestor, usd=comisiones.usd, fecha_fmt=comisiones.fecha_fmt,
         fecha_corta=comisiones.fecha_corta, csrf=portal_lib.csrf_token(u) if gestor else '',
         asesores_op=_asesores_para_proximo(u) if gestor else [],
         ok=ok, err=(request.args.get('err') or '')[:200], editar=request.args.get('editar') or '',
