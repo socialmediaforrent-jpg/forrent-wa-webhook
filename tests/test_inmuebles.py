@@ -643,3 +643,10 @@ def test_alianza_solo_ml_muestra_mlv_como_codigo_y_cuenta(monkeypatch):
     assert 'El Encantado' in h
     f = html(cliente('ana').get('/inventario/ver?k=' + quote('m:alianza|venta|apartamento|el encantado|85000')))
     assert 'Código ML MLV-1033098684' in f and 'wz-pn">1/10' in f
+
+
+def test_importar_enlace_ml_por_mlv_de_alianza_sin_codigo():
+    import links_inventario
+    it = {'codigo': '—', 'codigo_ml': 'MLV-1033098684', 'origen': 'alianza', 'zona': 'El Encantado'}
+    assert links_inventario._item_por_codigo('MLV-1033098684', [it], lambda *a, **k: []) is it
+    assert links_inventario._item_por_codigo('MLV-1', [it], lambda *a, **k: []) is None
