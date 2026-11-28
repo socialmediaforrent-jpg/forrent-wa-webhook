@@ -659,3 +659,22 @@ def test_barra_inferior_mide_lo_que_se_reserva_sin_franja_blanca():
     nav = re.search(r'\n\.bottomnav\{[^}]*\}', css).group(0)
     assert 'min-height:calc(var(--bottom)' in nav and 'box-sizing:border-box' in nav
     assert 'body.page-inicio > main{' in css and '- 1px)' in css
+
+
+def test_chip_operacion_alineado_y_sin_punto_colgante():
+    """Tarjetas de inmuebles: código y chip Venta/Alquiler en la fila 1 (chip a la derecha, misma columna),
+    y precio · estado en la fila 2; el «·» solo va entre precio y estado."""
+    h = html(cliente('jose').get('/inventario?lista=empresa'))
+    metas = re.findall(r'<span class="inv-meta">(.*?)</span>\s*</span>\s*</a>', h, re.S)
+    assert metas, 'sin tarjetas'
+    for m in metas:
+        assert '<span class="inv-l1">' in m
+        if '<span class="op' in m:
+            l1 = m.split('<span class="inv-l2">')[0]
+            assert l1.rstrip().endswith('</span></span>') and 'inv-dot' not in l1
+            assert l1.find('inv-cod') < l1.find('class="op')
+        if 'inv-dot' in m:
+            l2 = m.split('<span class="inv-l2">')[1]
+            assert 'inv-price' in l2 and 'inv-est' in l2
+    css = open(os.path.join(os.path.dirname(__file__), '..', 'static', 'app.css'), encoding='utf-8').read()
+    assert '.inv-l1 .op{margin-left:auto' in css
