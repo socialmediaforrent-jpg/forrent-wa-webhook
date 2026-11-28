@@ -1113,6 +1113,7 @@ def _hrefs_en_modulos(user_or_role):
             href = (it.get('href') or '').strip()
             if href:
                 hrefs.add(href)
+                hrefs.add(href.split('?', 1)[0])  # /ofertas?t=enviadas cubre también /ofertas en Más
             walk(it.get('hijos'))
 
     for mod in _modulos_para(user_or_role):
@@ -1185,14 +1186,11 @@ def _modulos_para(user_or_role):
     # el seguimiento ya vive en cada cliente de Mis Clientes (José, 27-nov 11:41 PM).
     # Eran ítems «En preparación», sin ruta: no se borra pantalla ni código.
 
-    # Visitas (y la Agenda, que hoy solo cubriría visitas) se ocultan de Operaciones:
-    # Operaciones es de oferta en adelante (José, 27-nov 11:08 PM). La ruta /visitas y su
-    # código siguen; las visitas se ven en Clientes, embudo En Proceso.
-    ops = [s('Ofertas', '/ofertas'),
-           s('Reservas', '/reservas'),
-           s('Mis Cierres', None, 'Llega en la etapa 4.'),
-           s('Mis Entregas', None, 'Llega en la etapa 4.'),
-           s('Actividades For Rent', '/admin/actividades' if admin else '/actividades')]
+    # «3. Ofertas» (José, 28-nov 2:27 PM): submenú Enviadas y Recibidas.
+    # Reservas y cierres no se borran: siguen /reservas, /cierres y Comisiones, y el detalle de la oferta.
+    # Actividades sale de este módulo (pasa a Más si no está en otro). Visitas sigue en Clientes.
+    ops = [s('Enviadas', '/ofertas?t=enviadas'),
+           s('Recibidas', '/ofertas?t=recibidas')]
 
     # «Estadísticas de Comisiones» se oculta del menú (José, 27-nov 11:41 PM).
     # Era un ítem «En preparación», sin ruta: no se borra pantalla ni código.
@@ -1215,8 +1213,8 @@ def _modulos_para(user_or_role):
         {'n': 2, 'key': 'clientes', 'titulo': 'Clientes', 'icon': 'users',
          'descripcion': 'Tu embudo comercial y el seguimiento de cada cliente.',
          'secciones': cli},
-        {'n': 3, 'key': 'operaciones', 'titulo': 'Operaciones', 'icon': 'calendar',
-         'descripcion': 'Ofertas, reservas y cierres.',
+        {'n': 3, 'key': 'operaciones', 'titulo': 'Ofertas', 'icon': 'calendar',
+         'descripcion': 'Consulta tus ofertas enviadas y las que recibiste.',
          'secciones': ops},
         {'n': 4, 'key': 'comisiones', 'titulo': 'Comisiones', 'icon': 'cash',
          'descripcion': 'Consulta tus comisiones y el estado de tus cierres.',
@@ -4648,9 +4646,12 @@ def ofertas():
             except Exception:
                 log.exception('crm oferta')
             return redirect(f'/ofertas/{oid}' if oid else f'/ofertas?t={tipo}&ok=1')
-    t = request.args.get('t') or 'recibidas'
-    # «Todas» (José, 28-nov): recibidas y realizadas juntas, con el tipo en cada fila. Mismos permisos.
-    t = 'todas' if t.startswith('toda') else ('realizada' if t.startswith('realizada') else 'recibida')
+    t = (request.args.get('t') or 'recibidas').lower()
+    # «Todas» (José, 28-nov): recibidas y realizadas/enviadas juntas, con el tipo en cada fila.
+    # Queda en la página (admin, líder y asesor); el módulo solo lista Enviadas y Recibidas (28-nov 2:27 PM).
+    t = ('todas' if t.startswith('toda')
+         else 'realizada' if t.startswith('realizada') or t.startswith('enviada')
+         else 'recibida')
     if t == 'todas':
         regs, ver_asesor = _cargar_regs('asesor_ofertas', u)
     else:

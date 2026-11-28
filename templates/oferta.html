@@ -1,8 +1,9 @@
 {% extends 'base.html' %}{% set nav='ofertas' %}{% block title %}Oferta · {{ reg.cliente }}{% endblock %}
 {% block body %}
 
-<p class="back"><a href="/ofertas?t={{ 'realizadas' if reg.tipo=='realizada' else 'recibidas' }}">← Ofertas</a></p>
-<h1 class="page">Oferta {{ 'realizada' if reg.tipo=='realizada' else 'recibida' }}</h1>
+<p class="back"><a href="/ofertas?t={{ 'enviadas' if reg.tipo=='realizada' else 'recibidas' }}">← Ofertas</a></p>
+<h1 class="page">Oferta {{ 'enviada' if reg.tipo=='realizada' else 'recibida' }}</h1>
+<p class="lead">Siguiente paso: <a href="/reservas">Reservas</a> · <a href="/comisiones">Comisiones</a> (cierres).</p>
 {% if ok %}<p class="alert ok">{{ ok }}</p>{% endif %}
 {% if err %}<p class="alert err">{{ err }}</p>{% endif %}
 <section class="sec">

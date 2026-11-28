@@ -36,8 +36,10 @@ def test_mas_sin_redundancia_con_modulos():
     sheet_j = _sheet(cliente('jose').get('/modulos').get_data(as_text=True))
     for href in ('/mis-clientes', '/inventario', '/mis-inmuebles', '/inventario/cola',
                  '/mi-equipo', '/mis-captaciones', '/mercadeo',
-                 '/ofertas', '/reservas', '/cierres', '/admin/actividades', '/clientes-propios', '/visitas'):
+                 '/ofertas', '/reservas', '/cierres', '/clientes-propios', '/visitas'):
         assert f'href="{href}"' not in nav_j, href
+    # Actividades ya no está en el módulo 3; vive en Más (no es duplicado).
+    assert 'href="/admin/actividades"' in sheet_j
     # Planificador solo en Más, para rol admin (José y Luz). No se repite en Módulos.
     assert 'href="/mercadeo/planificador"' in sheet_j
     assert 'href="/mercadeo/planificador"' in _sheet(cliente('luz').get('/modulos').get_data(as_text=True))
@@ -50,9 +52,10 @@ def test_mas_sin_redundancia_con_modulos():
     nav_a = _bottomnav(cliente('ana').get('/modulos').get_data(as_text=True))
     sheet_a = _sheet(cliente('ana').get('/modulos').get_data(as_text=True))
     for href in ('/mis-clientes', '/visitas', '/inventario', '/mis-captaciones',
-                 '/mis-inmuebles', '/ofertas', '/reservas', '/cierres', '/actividades',
+                 '/mis-inmuebles', '/ofertas', '/reservas', '/cierres',
                  '/mi-equipo', '/clientes-propios', '/mercadeo'):
         assert f'href="{href}"' not in nav_a, href
+    assert 'href="/actividades"' in sheet_a
     assert 'href="/perfil"' in sheet_a
     assert 'href="/aprobaciones"' in sheet_a
     assert 'href="/mercadeo/planificador"' not in sheet_a
@@ -61,8 +64,9 @@ def test_mas_sin_redundancia_con_modulos():
     nav_h = _bottomnav(cliente('herlinda').get('/modulos').get_data(as_text=True))
     sheet_h = _sheet(cliente('herlinda').get('/modulos').get_data(as_text=True))
     for href in ('/mis-clientes', '/visitas', '/inventario', '/mis-captaciones',
-                 '/mis-inmuebles', '/ofertas', '/reservas', '/cierres', '/actividades', '/mercadeo'):
+                 '/mis-inmuebles', '/ofertas', '/reservas', '/cierres', '/mercadeo'):
         assert f'href="{href}"' not in nav_h, href
+    assert 'href="/actividades"' in sheet_h
     assert 'href="/perfil"' in sheet_h
     assert 'href="/aprobaciones"' not in sheet_h
     assert 'href="/mercadeo/planificador"' not in sheet_h
@@ -76,7 +80,7 @@ def test_mas_sin_redundancia_con_modulos():
 
 def test_cinco_modulos_sin_numeros():
     h = cliente('ana').get('/modulos').get_data(as_text=True)
-    for t in ('1. Inventario', '2. Clientes', '3. Operaciones', '4. Comisiones', '5. Rendimiento'):
+    for t in ('1. Inventario', '2. Clientes', '3. Ofertas', '4. Comisiones', '5. Rendimiento'):
         assert t in h, t
     main = re.search(r'<main.*?</main>', h, re.S).group(0)
     # Las secciones en preparación no muestran cifras.
@@ -411,7 +415,7 @@ def test_clientes_de_mi_equipo():
 
 
 def _sec_clientes(html):
-    m = re.search(r'2\. Clientes.*?(?=3\. Operaciones|$)', html, re.S)
+    m = re.search(r'2\. Clientes.*?(?=3\. Ofertas|$)', html, re.S)
     assert m, 'no aparece la tarjeta Clientes'
     return m.group(0)
 
@@ -458,32 +462,49 @@ def test_clientes_sin_seguimiento_ni_estadisticas():
         assert 'cli-ficha' in body or 'Embudo' in body or 'cool-kpi' in body or 'En Proceso' in body
 
 
-def test_operaciones_sin_visitas():
-
-    """Operaciones es de oferta en adelante: sin Visitas ni Agenda; la ruta /visitas sigue."""
-    import portal_lib
-    h = cliente('ana').get('/modulos').get_data(as_text=True)
-    assert 'Ofertas, reservas y cierres.' in h
-    assert 'Visitas, ofertas, reservas, cierres y la agenda del día a día' not in h
-    # Submenú de Operaciones: no lista Visitas ni Agenda; sí Ofertas, Reservas y Cierres.
-    # Extrae solo la tarjeta 3. Operaciones para no confundir con el embudo de Clientes.
-    m = re.search(r'3\. Operaciones.*?(?=4\. Comisiones|$)', h, re.S)
-    assert m, 'no aparece la tarjeta Operaciones'
-    ops = m.group(0)
-    assert '>Visitas<' not in ops and 'href="/visitas"' not in ops
-    assert '>Agenda<' not in ops
-    assert 'Ofertas' in ops and 'Reservas' in ops and 'Mis Cierres' in ops
-    assert 'href="/reservas"' in ops and 'href="/ofertas"' in ops
-    # El código de visitas no se borra: la pantalla sigue respondiendo.
+def test_modulo_ofertas_enviadas_y_recibidas():
+    """«3. Ofertas» (José, 28-nov 2:27 PM): submenú Enviadas y Recibidas; reservas/cierres no se pierden."""
+    for slug in ('jose', 'ana', 'herlinda', 'cristina'):
+        h = cliente(slug).get('/modulos').get_data(as_text=True)
+        assert '3. Ofertas' in h and 'Consulta tus ofertas enviadas y las que recibiste.' in h
+        assert '3. Operaciones' not in h
+        assert 'Ofertas, reservas y cierres.' not in h
+        m = re.search(r'<details class="sec mod" id="mod-operaciones".*?</details>', h, re.S)
+        assert m, slug
+        ops = m.group(0)
+        assert '3. Ofertas' in ops
+        assert 'href="/ofertas?t=enviadas"' in ops and '>Enviadas</h2>' in ops
+        assert 'href="/ofertas?t=recibidas"' in ops and '>Recibidas</h2>' in ops
+        assert 'href="/ofertas?t=todas"' not in ops  # Todas vive en la página, no en el submenú
+        assert 'href="/reservas"' not in ops and 'href="/cierres"' not in ops and 'href="/comisiones"' not in ops
+        assert '>Visitas<' not in ops and 'href="/visitas"' not in ops
+        assert '>Agenda<' not in ops and 'Mis Cierres' not in ops and 'Mis Entregas' not in ops
+        nav = _bottomnav(h)
+        assert 'href="/ofertas"' not in nav and 'href="/reservas"' not in nav and 'href="/cierres"' not in nav
+        assert 'href="/visitas"' not in nav
+        # Las rutas viejas siguen.
+        assert cliente(slug).get('/ofertas').status_code == 200
+        assert cliente(slug).get('/ofertas?t=realizadas').status_code == 200
+        assert cliente(slug).get('/reservas').status_code == 200
+        assert cliente(slug).get('/cierres').status_code == 200
+        ho = cliente(slug).get('/ofertas?t=enviadas').get_data(as_text=True)
+        assert 'href="/ofertas?t=enviadas" class="on"' in ho
+        assert 'href="/ofertas?t=todas"' in ho  # Todas accesible dentro de la página
+        # Detalle: hay enlace a reservas y a comisiones (aunque no haya ofertas, la lista responde).
+    # Desde el detalle de una oferta se llega a reservas y a comisiones.
+    from test_bandeja import appmod
+    appmod.q("INSERT INTO asesor_ofertas (asesor_slug, tipo, cliente, inmueble, monto, fecha, nota, created_at) VALUES (%s,%s,%s,%s,%s,%s,%s,%s)",
+             ('ana', 'realizada', 'Cliente Link', 'Apto', 'US$ 1', '2026-11-27', '', '2026-11-27T10:00:00'))
+    row = appmod.q('SELECT id FROM asesor_ofertas WHERE cliente=%s', ('Cliente Link',), fetch=True)
+    oid = row[0]['id'] if isinstance(row[0], dict) else row[0][0]
+    det = cliente('ana').get(f'/ofertas/{oid}').get_data(as_text=True)
+    assert 'href="/reservas"' in det and 'href="/comisiones"' in det
+    assert 'Oferta enviada' in det
+    appmod.q('DELETE FROM asesor_ofertas WHERE id=%s', (oid,))
+    # El código de visitas no se borra.
     r = cliente('ana').get('/visitas')
-    assert r.status_code == 200
-    assert 'Visitas' in r.get_data(as_text=True)
-    # En Clientes, el embudo En Proceso sigue mostrando Agendado/Visitado.
+    assert r.status_code == 200 and 'Visitas' in r.get_data(as_text=True)
     hc = cliente('ana').get('/mis-clientes').get_data(as_text=True)
     assert 'Agendado' in hc and 'En Proceso' in hc
-    # No reaparece en Más.
-    nav = _bottomnav(h)
-    assert 'href="/visitas"' not in nav
-    # El conteo de visitas programadas no se muestra en el bloque Operaciones de Inicio.
     inicio = cliente('ana').get('/portal').get_data(as_text=True)
     assert 'Visitas programadas' not in inicio

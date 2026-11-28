@@ -135,8 +135,8 @@ def test_permisos_asesor_lider_admin():
 
 
 def test_reservas_con_adjunto_y_menu():
-    mods = cliente('ana').get('/modulos').get_data(as_text=True)
-    assert 'href="/reservas"' in mods
+    # Reservas salió del submenú de Módulos (José, 28-nov 2:27 PM); la ruta y el detalle siguen.
+    assert cliente('ana').get('/reservas').status_code == 200
     h = cliente('ana').get('/reservas').get_data(as_text=True)
     assert h.count('name="adjuntos"') and 'multipart/form-data' in h
     r = post_multipart('ana', '/reservas', {
@@ -189,7 +189,7 @@ def test_ofertas_pestana_todas_respeta_permisos():
     h = cliente('ana').get('/ofertas?t=todas').get_data(as_text=True)
     assert 'href="/ofertas?t=todas" class="on"' in h
     assert 'Cliente Rec' in h and 'Cliente Rea' in h and 'Cliente Miriam' not in h
-    assert '>Recibida</span>' in h and '>Realizada</span>' in h
+    assert '>Recibida</span>' in h and '>Enviada</span>' in h
     assert 'Cliente Rea' not in cliente('ana').get('/ofertas?t=recibidas').get_data(as_text=True)
     hh = cliente('herlinda').get('/ofertas?t=todas').get_data(as_text=True)
     assert 'Cliente Rec' in hh and 'Cliente Rea' in hh and 'Cliente Miriam' not in hh
