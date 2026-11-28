@@ -32,7 +32,7 @@ FILAS = [
 
 
 def _limpia():
-    for t in ('comisiones', 'comision_cuotas', 'comision_cobros', 'comision_pagos'):
+    for t in ('comisiones', 'comision_cuotas', 'comision_cobros', 'comision_pagos', 'comision_proximos'):
         appmod.q(f'DELETE FROM {t}')
     appmod.q("DELETE FROM operacion_adjuntos WHERE tipo IN ('comision','com_cobro','com_pago')")
 
@@ -275,3 +275,98 @@ def test_cierre_admin_sin_montos(monkeypatch):
     assert x['precio'] is None and x['comision_total'] is None and not x['cuotas']
     h = cliente('ana').get('/comisiones?t=abiertas').get_data(as_text=True)
     assert 'Casa en Urb. La Campiña' in h and 'Cierre sin planilla' in h
+
+
+def _sembrar_proximos(monkeypatch):
+    monkeypatch.setenv('PORTAL_SYNC_KEY', KEY)
+    body = {'proximos': [
+        {'asesor_slug': 'herlinda', 'cliente_id': 'Kx4QMclCt5pawPsXqEnQ', 'cliente': 'Leidy Repillosa',
+         'tipo': 'Alquiler', 'inmueble': 'Res. Jin Yang, Colinas de Bello Monte', 'fecha_prevista': '2026-12-04',
+         'nota': 'Se corrió desde el 29-nov-2026. Aún no está firmado.'},
+        {'asesor_slug': 'cristina', 'cliente_id': 'DfRNCt0PmB0aHdbhynDO', 'cliente': 'Maite Pineda Forgione',
+         'tipo': 'Venta', 'inmueble': 'Wasi 10476142 — Apartamento en Santa Mónica', 'fecha_prevista': '2026-12-01'},
+    ]}
+    c = appmod.app.test_client()
+    assert c.post('/admin/comisiones/proximos', json=body).status_code == 403
+    r = c.post('/admin/comisiones/proximos', headers={'X-Portal-Sync-Key': KEY}, json=body).get_json()
+    assert r['ok'] and len(r['creadas']) == 2
+    r2 = c.post('/admin/comisiones/proximos', headers={'X-Portal-Sync-Key': KEY}, json=body).get_json()
+    assert r2['creadas'] == [] and r2['actualizadas'] == r['creadas']
+    return r['creadas']
+
+
+def test_agenda_pendiente_y_lo_que_viene(monkeypatch):
+    """Los 5 puntos de José: 2 cuotas AT-010, cierre sin planilla de Wilmer, 2 próximos cierres en tabla."""
+    _limpia()
+    _importar(monkeypatch)
+    body = {'cliente_id': 'wilmer_torres_20261118', 'cliente': 'Wilmer Torres', 'asesor_slug': 'ana',
+            'tipo': 'Alquiler', 'inmueble': 'Casa en Urb. La Campiña', 'fecha_reserva': '2026-11-28'}
+    monkeypatch.setenv('PORTAL_SYNC_KEY', KEY)
+    wr = appmod.app.test_client().post('/admin/comisiones/cierre', headers={'X-Portal-Sync-Key': KEY}, json=body).get_json()
+    assert wr['creada'] is True
+    pids = _sembrar_proximos(monkeypatch)
+
+    h = cliente('jose').get('/comisiones').get_data(as_text=True)
+    assert 'Pendiente y lo que viene' in h
+    assert h.find('Pendiente y lo que viene') < h.find('Alertas')
+    # Agrupados por asesor: Ana, luego Cristina (1-dic), luego Herlinda (4-dic)
+    i_ana = h.find('Ana')
+    i_cp = h.find('Cristina Paiva')
+    i_hg = h.find('Herlinda Guerrero')
+    assert 0 < i_ana < i_cp < i_hg
+    assert 'Cuota 1 vencida' in h and '24 nov 2026' in h and 'AT-010' in h
+    assert 'Cuota 2' in h and '26 dic 2026' in h
+    assert 'Wilmer Torres' in h and 'Cierre sin planilla' in h and 'Monto sin definir' in h
+    assert 'US$ 2.187,50' in h
+    assert 'Leidy Repillosa' in h and 'Jin Yang' in h and 'Próximo cierre' in h and '29-nov' in h
+    assert 'Maite Pineda Forgione' in h and 'Wasi 10476142' in h and '1 dic 2026' in h
+    assert 'Reparto que no suma' not in h
+    # No montos inventados en los próximos ni en Wilmer (solo las cuotas de AT-010 traen US$)
+    # Herlinda y Cristina: el texto dice monto sin definir, no un US$ de canon.
+    assert h.lower().count('monto sin definir') >= 3
+
+    # Ana (líder) ve lo de su equipo; Cristina solo lo suyo
+    ha = cliente('ana').get('/comisiones').get_data(as_text=True)
+    assert 'Mayoral' in ha and 'Wilmer Torres' in ha and 'Leidy Repillosa' in ha and 'Maite Pineda' in ha
+    hc = cliente('cristina').get('/comisiones').get_data(as_text=True)
+    assert 'Maite Pineda Forgione' in hc and 'Próximo cierre' in hc
+    assert 'Wilmer Torres' not in hc and 'Leidy Repillosa' not in hc and 'AT-010' not in hc
+    hh = cliente('herlinda').get('/comisiones').get_data(as_text=True)
+    assert 'Leidy Repillosa' in hh and 'Jin Yang' in hh
+    assert 'Maite Pineda' not in hh and 'AT-010' not in hh
+
+
+def test_proximo_se_edita_y_se_convierte_en_comision(monkeypatch):
+    _limpia()
+    monkeypatch.setenv('PORTAL_SYNC_KEY', KEY)
+    pids = _sembrar_proximos(monkeypatch)
+    # pids order follows the payload: herlinda, cristina
+    pid_m = None
+    for r in appmod.q("SELECT id, cliente FROM comision_proximos WHERE estado='proximo'", fetch=True):
+        if r['cliente'] == 'Maite Pineda Forgione':
+            pid_m = r['id']
+    assert pid_m
+    # Editar fecha
+    r = cliente('jose').post(f'/comisiones/proximos/{pid_m}', data={
+        'csrf': csrf('jose'), 'asesor_slug': 'cristina', 'tipo': 'Venta',
+        'cliente': 'Maite Pineda Forgione', 'cliente_id': 'DfRNCt0PmB0aHdbhynDO',
+        'inmueble': 'Wasi 10476142', 'fecha_prevista': '2026-12-02', 'nota': 'Nueva fecha'})
+    assert r.status_code == 302 and 'ok=proximo' in r.headers['Location']
+    row = appmod.q('SELECT * FROM comision_proximos WHERE id=%s', (pid_m,), fetch=True)[0]
+    assert row['fecha_prevista'] == '2026-12-02' and 'Nueva fecha' in (row['nota'] or '')
+    # Convertir al firmar: comisión sin montos
+    r = cliente('jose').post(f'/comisiones/proximos/{pid_m}/cierre', data={'csrf': csrf('jose')})
+    assert r.status_code == 302 and '/comisiones/' in r.headers['Location']
+    nid = int(r.headers['Location'].rsplit('/', 1)[-1].split('?')[0])
+    x = comisiones.calcular(comisiones.cargar(appmod.q, nid), date(2026, 11, 28))
+    assert x['estado'] == 'Cierre sin planilla' and x['cliente'] == 'Maite Pineda Forgione'
+    assert x['precio'] is None and x['comision_total'] is None and not x['cuotas']
+    assert x['inmueble'] == 'Wasi 10476142' and x['asesor_slug'] == 'cristina'
+    st = appmod.q('SELECT estado, comision_id FROM comision_proximos WHERE id=%s', (pid_m,), fetch=True)[0]
+    assert st['estado'] == 'convertido' and st['comision_id'] == nid
+    h = cliente('jose').get('/comisiones').get_data(as_text=True)
+    assert 'Maite Pineda Forgione' in h and 'Cierre sin planilla' in h
+    # Ya no aparece como próximo cierre (el de Maite); Leidy sí
+    assert 'Se corrió desde el 29-nov' in h
+    # El ítem de Maite en la agenda ahora es cierre sin planilla, no "Próximo cierre" junto a Wasi en un próximo
+    assert h.count('Próximo cierre') == 1

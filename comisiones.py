@@ -61,6 +61,12 @@ def init(q, is_pg):
         id {serial}, comision_id INTEGER NOT NULL, cobro_id INTEGER, beneficiario_slug TEXT, beneficiario TEXT,
         monto_usd REAL NOT NULL, canal TEXT, tasa_bcv REAL, monto_bs REAL, referencia TEXT, fecha TEXT,
         estado TEXT NOT NULL, registrado_por TEXT, created_at TEXT NOT NULL, pagado_por TEXT, pagado_at TEXT)""")
+    q(f"""CREATE TABLE IF NOT EXISTS comision_proximos (
+        id {serial}, asesor_slug TEXT NOT NULL, asesor_nombre TEXT, tipo TEXT, inmueble TEXT,
+        cliente_id TEXT, cliente TEXT, fecha_prevista TEXT NOT NULL, nota TEXT,
+        estado TEXT NOT NULL DEFAULT 'proximo', comision_id INTEGER,
+        creado_por TEXT, created_at TEXT NOT NULL, updated_at TEXT)""")
+    q('CREATE INDEX IF NOT EXISTS comision_proximos_asesor ON comision_proximos (asesor_slug, fecha_prevista)')
 
 
 # ---------- utilidades
@@ -109,6 +115,14 @@ def fecha_fmt(iso):
         return datetime.strptime((iso or '')[:10], '%Y-%m-%d').strftime('%d/%m/%Y')
     except ValueError:
         return ''
+
+MESES_CORTOS = ('ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic')
+
+
+def fecha_corta(iso):
+    """'2026-12-26' → '26 dic 2026'."""
+    d = _d(iso)
+    return f'{d.day} {MESES_CORTOS[d.month - 1]} {d.year}' if d else ''
 
 
 def _d(iso):
@@ -435,3 +449,146 @@ def importar_historial(q, rows, metas, now, pdfs=None, guardar_pdf=None, reempla
                     guardar_pdf(cid, nombre, datos)
         creadas.append(k)
     return {'creadas': creadas, 'saltadas': saltadas}
+
+
+# ---------- Pendiente y lo que viene (José, 28-nov-2026)
+def listar_proximos(q, slugs=None, incluir_cerrados=False):
+    rows = q('SELECT * FROM comision_proximos ORDER BY fecha_prevista, id', fetch=True) or []
+    if not incluir_cerrados:
+        rows = [r for r in rows if (r.get('estado') or 'proximo') == 'proximo']
+    if slugs is not None:
+        rows = [r for r in rows if (r.get('asesor_slug') or '') in slugs]
+    for r in rows:
+        r['fecha_fmt'] = fecha_fmt(r.get('fecha_prevista'))
+        r['fecha_corta'] = fecha_corta(r.get('fecha_prevista'))
+    return rows
+
+
+def cargar_proximo(q, pid):
+    rows = q('SELECT * FROM comision_proximos WHERE id=%s', (pid,), fetch=True) or []
+    if not rows:
+        return None
+    r = rows[0]
+    r['fecha_fmt'] = fecha_fmt(r.get('fecha_prevista'))
+    r['fecha_corta'] = fecha_corta(r.get('fecha_prevista'))
+    return r
+
+
+def upsert_proximo(q, data, now, *, autor=''):
+    """Crea o actualiza un próximo cierre. Idempotente por cliente_id (si viene) mientras esté abierto."""
+    cid = (data.get('cliente_id') or '').strip() or None
+    if cid:
+        ex = q("SELECT id FROM comision_proximos WHERE cliente_id=%s AND estado='proximo'", (cid,), fetch=True) or []
+        if ex:
+            q("""UPDATE comision_proximos SET asesor_slug=%s, asesor_nombre=%s, tipo=%s, inmueble=%s, cliente=%s,
+                  fecha_prevista=%s, nota=%s, updated_at=%s WHERE id=%s""",
+              (data['asesor_slug'], data.get('asesor_nombre') or '', data.get('tipo') or '',
+               data.get('inmueble') or '', data.get('cliente') or '', data['fecha_prevista'],
+               (data.get('nota') or '')[:400], now, ex[0]['id']))
+            return ex[0]['id'], False
+    rows = q("""INSERT INTO comision_proximos (asesor_slug, asesor_nombre, tipo, inmueble, cliente_id, cliente,
+                  fecha_prevista, nota, estado, creado_por, created_at)
+                  VALUES (%s,%s,%s,%s,%s,%s,%s,%s,'proximo',%s,%s) RETURNING id""",
+             (data['asesor_slug'], data.get('asesor_nombre') or '', data.get('tipo') or '',
+              data.get('inmueble') or '', cid, data.get('cliente') or '', data['fecha_prevista'],
+              (data.get('nota') or '')[:400], autor or '', now), fetch=True) or []
+    return rows[0]['id'], True
+
+
+def actualizar_proximo(q, pid, data, now):
+    q("""UPDATE comision_proximos SET asesor_slug=%s, asesor_nombre=%s, tipo=%s, inmueble=%s, cliente_id=%s,
+          cliente=%s, fecha_prevista=%s, nota=%s, updated_at=%s WHERE id=%s AND estado='proximo'""",
+      (data['asesor_slug'], data.get('asesor_nombre') or '', data.get('tipo') or '',
+       data.get('inmueble') or '', (data.get('cliente_id') or '').strip() or None, data.get('cliente') or '',
+       data['fecha_prevista'], (data.get('nota') or '')[:400], now, pid))
+
+
+def marcar_convertido(q, pid, comision_id, now):
+    q("""UPDATE comision_proximos SET estado='convertido', comision_id=%s, updated_at=%s
+          WHERE id=%s AND estado='proximo'""", (comision_id, now, pid))
+
+
+def _item(kind, fecha, asesor_slug, asesor_nombre, **extra):
+    d = {'kind': kind, 'fecha': fecha or '9999-99-99', 'fecha_corta': fecha_corta(fecha) if fecha else '',
+         'asesor_slug': asesor_slug or '', 'asesor_nombre': asesor_nombre or asesor_slug or 'Asesor'}
+    d.update(extra)
+    return d
+
+
+def agenda(comisiones_calc, proximos, hoy=None):
+    """Lista lo pendiente y lo que viene: cuotas abiertas, cierres sin planilla y próximos cierres.
+    Agrupado por asesor, ordenado por fecha (el grupo, por su fecha más cercana)."""
+    hoy = hoy or date.today()
+    items = []
+    for c in comisiones_calc or []:
+        if c.get('estado_clave') == 'pagada':
+            continue
+        slug = c.get('asesor_slug') or ''
+        nom = c.get('asesor_nombre') or slug
+        codigo = c.get('codigo') or 'Sin código'
+        inm = c.get('inmueble') or '—'
+        titulo = f'{inm} ({codigo})' if c.get('codigo') else inm
+        if c.get('estado_clave') == 'sin_planilla' or not (c.get('cuotas') or []):
+            f = c.get('fecha_reserva') or c.get('fecha_firma') or (c.get('created_at') or '')[:10]
+            cli = c.get('cliente') or ''
+            txt = 'Cierre registrado sin planilla: pago pendiente, monto sin definir.'
+            if cli:
+                txt = f'{cli}. {txt}'
+            items.append(_item(
+                'sin_planilla', f, slug, nom, estado='Cierre sin planilla', estado_clave='sin_planilla',
+                titulo=titulo, txt=txt, monto_txt='Monto sin definir', href=f"/comisiones/{c['id']}",
+                comision_id=c['id'], cliente=cli, inmueble=inm, tipo=c.get('tipo') or ''))
+            continue
+        for cu in c.get('cuotas') or []:
+            if cu.get('estado') == 'cobrada':
+                continue
+            fp = cu.get('fecha_prevista') or ''
+            d = _d(fp)
+            n = cu.get('n')
+            if d:
+                dias = (d - hoy).days
+                if dias < 0:
+                    est, clave = 'Vencida', 'vencida'
+                    etxt = f'Cuota {n} vencida desde el {fecha_corta(fp)}'
+                elif dias <= DIAS_AVISO_CUOTA:
+                    est, clave = 'Próxima', 'proxima'
+                    etxt = f'Cuota {n} vence el {fecha_corta(fp)}' + (f' (faltan {dias} día(s))' if dias else ' (hoy)')
+                else:
+                    est, clave = 'Pendiente', 'pendiente'
+                    etxt = f'Cuota {n} · {fecha_corta(fp)}'
+            else:
+                est, clave, etxt = 'Pendiente', 'pendiente', f'Cuota {n}'
+            monto = usd(cu.get('monto')) if cu.get('monto') is not None else 'Monto sin definir'
+            items.append(_item(
+                'cuota', fp, slug, nom, estado=est, estado_clave=clave, titulo=titulo,
+                txt=f'{etxt}' + (f' · {monto}' if monto and monto != '—' else ''),
+                monto_txt=monto, href=f"/comisiones/{c['id']}", comision_id=c['id'],
+                cliente=c.get('cliente') or '', inmueble=inm, tipo=c.get('tipo') or '', cuota_n=n))
+    for p in proximos or []:
+        if (p.get('estado') or 'proximo') != 'proximo':
+            continue
+        cli = p.get('cliente') or ''
+        inm = p.get('inmueble') or '—'
+        tipo = p.get('tipo') or ''
+        titulo = f'{cli or inm}' + (f' · {inm}' if cli and inm and inm != '—' else '')
+        nota = (p.get('nota') or '').strip()
+        txt = (f'{tipo}. ' if tipo else '') + 'Aún no está firmado. Monto sin definir.'
+        if nota:
+            txt = f'{txt} {nota}'
+        items.append(_item(
+            'proximo_cierre', p.get('fecha_prevista') or '', p.get('asesor_slug') or '',
+            p.get('asesor_nombre') or p.get('asesor_slug') or '', estado='Próximo cierre',
+            estado_clave='proximo_cierre', titulo=titulo, txt=txt, monto_txt='Monto sin definir',
+            href=f"/comisiones/proximos/{p['id']}", comision_id=p.get('comision_id'),
+            proximo_id=p['id'], cliente=cli, inmueble=inm, tipo=tipo, nota=nota,
+            fecha_prevista=p.get('fecha_prevista') or '', cliente_id=p.get('cliente_id') or ''))
+    items.sort(key=lambda x: (x.get('fecha') or '9999-99-99', x.get('asesor_nombre') or '', x.get('cuota_n') or 0))
+    grupos, visto = [], {}
+    for it in items:
+        k = it['asesor_slug'] or it['asesor_nombre']
+        if k not in visto:
+            visto[k] = {'asesor_slug': it['asesor_slug'], 'asesor_nombre': it['asesor_nombre'], 'puntos': []}
+            grupos.append(visto[k])
+        visto[k]['puntos'].append(it)
+    return grupos
+

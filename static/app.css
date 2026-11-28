@@ -808,3 +808,30 @@ a.inv-row{text-decoration:none;color:inherit}
 .com-form fieldset.com-cuota label{font-size:12px}
 .com-form .com-h{font-size:16px;margin:8px 0 0}
 .com-cobro .chk,.com-form .chk{display:flex;gap:8px;align-items:center;font-weight:600}
+.com-agenda{margin:0 0 16px}
+.com-agenda-lead{margin:0 0 10px}
+.com-ag-grupo{margin:0 0 12px}
+.com-ag-asesor{font-size:13.5px;font-weight:800;margin:0 0 6px;color:#1a1c21}
+.com-ag-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.com-ag>a,.com-ag>div{display:block;background:#fff;border:1px solid #eceef2;border-left:4px solid #6b7280;border-radius:10px;padding:8px 10px;color:inherit;text-decoration:none;font-size:13px;line-height:1.35}
+.com-ag>a>span,.com-ag>div>span{display:block;color:#4b5563;font-size:12.5px;margin-top:1px}
+.com-ag-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0}
+.com-ag-top>span{margin-top:0!important;color:inherit}
+.com-ag-fecha{font-weight:700;color:#1a1c21!important;font-size:12.5px}
+.com-ag.al-vencida>a,.com-ag.al-vencida>div{border-left-color:#d92d20;background:#fffbfa}
+.com-ag.al-proxima>a,.com-ag.al-proxima>div{border-left-color:#e5a000}
+.com-ag.al-pendiente>a,.com-ag.al-pendiente>div{border-left-color:#2563eb}
+.com-ag.al-sin_planilla>a,.com-ag.al-sin_planilla>div{border-left-color:#5b3f8c;background:#fbfaff}
+.com-ag.al-proximo_cierre>a,.com-ag.al-proximo_cierre>div{border-left-color:#0f766e;background:#f3fbfa}
+.com-est.est-vencida{background:#fef3f2;color:#b42318}
+.com-est.est-proxima{background:#fff7e6;color:#9a5b00}
+.com-est.est-pendiente{background:#eff6ff;color:#1d4ed8}
+.com-est.est-sin_planilla{background:#f4f0fb;color:#5b3f8c}
+.com-est.est-proximo_cierre{background:#ecfdf8;color:#0f766e}
+.com-ag-acc{display:flex;flex-wrap:wrap;gap:6px;align-items:flex-start;padding:6px 10px 8px;background:#fff;border:1px solid #eceef2;border-top:0;border-radius:0 0 10px 10px;margin-top:-4px}
+.com-ag-edit{flex:1 1 100%}
+.com-ag-edit>summary,.com-ag-nuevo>summary{cursor:pointer;font-size:13px;font-weight:700}
+.com-ag-form{margin-top:8px}
+.com-ag-cierre{margin-left:auto}
+.com-ag-nuevo{margin-top:10px}
+

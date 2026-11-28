@@ -4879,6 +4879,8 @@ def comisiones_lista():
     adj.update({('com_pago', k): v for k, v in adjuntos.listar_conteos(q, 'com_pago', pa_ids).items()})
     for r in rows:
         comisiones.calcular(r, hoy, adj)
+    prox = comisiones.listar_proximos(q, alc)
+    agenda = comisiones.agenda(rows, prox, hoy)
     if not gestor:
         rows = [_com_vista_asesor(r, u['user']) for r in rows]
     alertas = []
@@ -4891,10 +4893,15 @@ def comisiones_lista():
     abiertas = [r for r in rows if r.get('estado_clave') != 'pagada']
     pagadas = [r for r in rows if r.get('estado_clave') == 'pagada']
     filas = {'abiertas': abiertas, 'pagadas': pagadas}.get(t, rows)
+    ok = {'cierre': 'Cierre registrado.', 'planilla': 'Planilla guardada.',
+          'proximo': 'Próximo cierre guardado.', 'convertido': 'Cierre registrado: falta que el líder cargue la planilla.'
+          }.get(request.args.get('ok') or '', '')
     return _hdr(render_template(
         'comisiones.html', filas=filas, t=t, n_abiertas=len(abiertas), n_pagadas=len(pagadas), n_todas=len(rows),
-        alertas=alertas, gestor=gestor, usd=comisiones.usd, fecha_fmt=comisiones.fecha_fmt,
-        ok={'cierre': 'Cierre registrado.', 'planilla': 'Planilla guardada.'}.get(request.args.get('ok') or '', ''),
+        alertas=alertas, agenda=agenda, gestor=gestor, usd=comisiones.usd, fecha_fmt=comisiones.fecha_fmt,
+        fecha_corta=comisiones.fecha_corta, csrf=portal_lib.csrf_token(u) if gestor else '',
+        asesores_op=_asesores_para_proximo(u) if gestor else [],
+        ok=ok, err=(request.args.get('err') or '')[:200], editar=request.args.get('editar') or '',
     ))
 
 
@@ -4980,6 +4987,151 @@ def _com_guardar_planilla(u, c=None):
     if archivos:
         adjuntos.guardar(q, 'comision', cid, archivos, _com_autor(), now_iso())
     return cid, ''
+
+
+
+def _asesores_para_proximo(u):
+    """Asesores a los que este gestor puede cargar un próximo cierre."""
+    metas = portal_lib.asesores_meta() or []
+    if u['role'] == 'admin':
+        return metas
+    vis = set(portal_lib.visible_slugs(u) or [u['user']])
+    return [a for a in metas if a.get('user') in vis]
+
+
+def _com_proximo_visible(u, p):
+    if not p:
+        return False
+    if u['role'] == 'admin':
+        return True
+    if u['role'] == 'lider':
+        vis = portal_lib.visible_slugs(u) or []
+        return (p.get('asesor_slug') or '') in vis
+    return (p.get('asesor_slug') or '') == u['user']
+
+
+def _proximo_de_form(f, u):
+    slug = (f.get('asesor_slug') or '').strip().lower()
+    meta = portal_lib.asesor_by_user(slug)
+    if not meta:
+        return None, 'Elige un asesor.'
+    if u['role'] != 'admin' and slug not in (portal_lib.visible_slugs(u) or []):
+        return None, 'No puedes cargar un cierre de ese asesor.'
+    tipo = f.get('tipo') if f.get('tipo') in ('Venta', 'Alquiler') else ''
+    fecha = (f.get('fecha_prevista') or '').strip()
+    if not fecha or not _fecha_valida(fecha):
+        return None, 'Indica la fecha prevista del cierre.'
+    return {
+        'asesor_slug': slug, 'asesor_nombre': meta.get('name') or slug, 'tipo': tipo,
+        'inmueble': _txt(f, 'inmueble', 200), 'cliente_id': _txt(f, 'cliente_id', 80),
+        'cliente': _txt(f, 'cliente', 120), 'fecha_prevista': fecha, 'nota': _txt(f, 'nota', 400),
+    }, ''
+
+
+@app.post('/comisiones/proximos')
+@require_login
+def comision_proximo_nuevo():
+    u = g.user
+    if not _com_gestor(u):
+        return _forbidden()
+    if not portal_lib.csrf_ok(u, request.form.get('csrf')):
+        return redirect('/comisiones?err=' + quote('La sesión expiró. Vuelve a intentar.'))
+    data, err = _proximo_de_form(request.form, u)
+    if err:
+        return redirect('/comisiones?err=' + quote(err))
+    comisiones.upsert_proximo(q, data, now_iso(), autor=_com_autor())
+    return redirect('/comisiones?ok=proximo')
+
+
+@app.post('/comisiones/proximos/<int:pid>')
+@require_login
+def comision_proximo_editar(pid):
+    u = g.user
+    p = comisiones.cargar_proximo(q, pid)
+    if not p or not _com_proximo_visible(u, p):
+        return _forbidden()
+    if not _com_gestor(u):
+        return _forbidden()
+    if (p.get('estado') or '') != 'proximo':
+        return redirect('/comisiones?err=' + quote('Ese cierre ya se registró como comisión.'))
+    if not portal_lib.csrf_ok(u, request.form.get('csrf')):
+        return redirect('/comisiones?err=' + quote('La sesión expiró. Vuelve a intentar.'))
+    data, err = _proximo_de_form(request.form, u)
+    if err:
+        return redirect(f'/comisiones?editar={pid}&err=' + quote(err))
+    comisiones.actualizar_proximo(q, pid, data, now_iso())
+    return redirect('/comisiones?ok=proximo')
+
+
+@app.post('/comisiones/proximos/<int:pid>/cierre')
+@require_login
+def comision_proximo_convertir(pid):
+    """Al firmar: crea la comisión sin montos (el líder carga la planilla) y cierra el próximo."""
+    u = g.user
+    p = comisiones.cargar_proximo(q, pid)
+    if not p or not _com_proximo_visible(u, p) or not _com_gestor(u):
+        return _forbidden()
+    if not portal_lib.csrf_ok(u, request.form.get('csrf')):
+        return redirect('/comisiones?err=' + quote('La sesión expiró. Vuelve a intentar.'))
+    if (p.get('estado') or '') != 'proximo':
+        if p.get('comision_id'):
+            return redirect(f"/comisiones/{p['comision_id']}")
+        return redirect('/comisiones')
+    cid = (p.get('cliente_id') or '').strip()
+    if cid:
+        ex = q('SELECT id FROM comisiones WHERE cliente_id=%s', (cid,), fetch=True) or []
+        if ex:
+            comisiones.marcar_convertido(q, pid, ex[0]['id'], now_iso())
+            return redirect(f"/comisiones/{ex[0]['id']}")
+    meta = portal_lib.asesor_by_user(p.get('asesor_slug') or '') or {}
+    aslug = meta.get('user') or p.get('asesor_slug') or u['user']
+    lslug = meta.get('lider') or ''
+    firma = (request.form.get('fecha_firma') or '').strip()
+    if firma and not _fecha_valida(firma):
+        return redirect('/comisiones?err=' + quote('Revisa la fecha de firma.'))
+    nid = _insert_id("""INSERT INTO comisiones (codigo, asesor_slug, asesor_nombre, lider_slug, lider_nombre, tipo, inmueble,
+            cliente_id, cliente, fecha_reserva, fecha_firma, observaciones, historico, creado_por, created_at)
+            VALUES (NULL,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,0,%s,%s)""",
+                     (aslug, meta.get('name') or p.get('asesor_nombre') or aslug, lslug,
+                      _nombre_asesor(lslug) if lslug else '', p.get('tipo') or '',
+                      (p.get('inmueble') or '')[:200], cid or None, (p.get('cliente') or '')[:120],
+                      None, firma or now_iso()[:10], (p.get('nota') or '')[:400], _com_autor(), now_iso()))
+    comisiones.marcar_convertido(q, pid, nid, now_iso())
+    return redirect(f'/comisiones/{nid}?ok=cierre')
+
+
+@app.post('/admin/comisiones/proximos')
+def comisiones_proximos_admin():
+    """Carga o actualiza próximos cierres (idempotente por cliente_id). Orden de Presidencia / redeploy de prueba."""
+    if not os.environ.get('PORTAL_SYNC_KEY'):
+        return jsonify({'error': 'sync no configurado'}), 503
+    if not _sync_key_ok():
+        return jsonify({'error': 'forbidden'}), 403
+    b = request.get_json(silent=True) or {}
+    items = b.get('proximos') if isinstance(b.get('proximos'), list) else []
+    if not items:
+        return jsonify({'error': 'proximos vacío'}), 400
+    now = now_iso()
+    creadas, actualizadas, errores = [], [], []
+    for it in items:
+        if not isinstance(it, dict):
+            continue
+        slug = str(it.get('asesor_slug') or '').strip().lower()
+        meta = portal_lib.asesor_by_user(slug)
+        fecha = str(it.get('fecha_prevista') or '').strip()
+        if not meta or not fecha or not _fecha_valida(fecha):
+            errores.append({'cliente': it.get('cliente'), 'error': 'asesor_slug y fecha_prevista válida son obligatorios'})
+            continue
+        tipo = it.get('tipo') if it.get('tipo') in ('Venta', 'Alquiler') else ''
+        pid, nueva = comisiones.upsert_proximo(q, {
+            'asesor_slug': meta['user'], 'asesor_nombre': meta.get('name') or slug, 'tipo': tipo,
+            'inmueble': str(it.get('inmueble') or '')[:200], 'cliente_id': str(it.get('cliente_id') or '')[:80],
+            'cliente': str(it.get('cliente') or '')[:120], 'fecha_prevista': fecha,
+            'nota': str(it.get('nota') or '')[:400],
+        }, now, autor='jose')
+        (creadas if nueva else actualizadas).append(pid)
+    return jsonify({'ok': True, 'creadas': creadas, 'actualizadas': actualizadas, 'errores': errores,
+                    'n': len(comisiones.listar_proximos(q))})
 
 
 @app.route('/comisiones/nueva', methods=['GET', 'POST'])
