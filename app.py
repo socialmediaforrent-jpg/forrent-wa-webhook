@@ -4941,6 +4941,9 @@ def _com_guardar_planilla(u, c=None):
                        'adelanto': comisiones.num(f.get(f'cuota_adelanto_{i}'))})
     if not cuotas:
         return None, 'Indica al menos una cuota con su monto.'
+    rerr = comisiones.validar_reparto_estricto(cuotas, comisiones.num(f.get('monto_forrent')))
+    if rerr:
+        return None, rerr
     for k in ('fecha_reserva', 'fecha_firma'):
         v = (f.get(k) or '').strip()
         if v and not _fecha_valida(v):
@@ -5079,12 +5082,33 @@ def comision_cobro(cid):
         moneda = 'USD'
         if not monto_usd:
             return redirect(volver + '?err=' + quote('Indica el monto en US$.'))
+    # Suma estricta (José, 28-nov): cada cobro debe cuadrar exacto con lo que falta de su cuota.
+    esperado = comisiones.esperado_cuota(c, cuota_n) if cuota_n else None
+    if esperado is None:
+        return redirect(volver + '?err=' + quote('Elige la cuota pendiente a la que corresponde el cobro.'))
+    if esperado <= 0:
+        return redirect(volver + '?err=' + quote(f'La cuota {cuota_n} ya está cubierta; no se registra otro cobro.'))
+    if abs(monto_usd - esperado) >= 0.005 and not (moneda == 'VES' and abs(monto_usd - esperado) < 0.01):
+        extra = f' ({comisiones.bs(monto_bs)} a {f.get("tasa_bcv")} Bs/US$ = {comisiones.usd(monto_usd)})' if moneda == 'VES' else ''
+        return redirect(volver + '?err=' + quote(
+            f'El cobro{extra} no cuadra: la cuota {cuota_n} espera {comisiones.usd(esperado)} y se indicó '
+            f'{comisiones.usd(monto_usd)}. Suma estricta: no se guardó.'))
+    monto_usd = esperado if moneda == 'VES' else monto_usd
     emisor = _txt(f, 'emisor', 120)
     if canal == 'zelle_tara' and not emisor:
         return redirect(volver + '?err=' + quote('Indica quién envía el Zelle (nombre del emisor).'))
     ferr, archivos = adjuntos.leer_form(request.files.getlist('comprobante'))
     if ferr:
         return redirect(volver + '?err=' + quote(ferr))
+    if f.get('incluye_asesor') == '1':
+        cu_as = next((x for x in c['cuotas'] if x['n'] == cuota_n), None) or {}
+        if cu_as.get('asesor_monto') is None:
+            return redirect(volver + '?err=' + quote(f'La cuota {cuota_n} no tiene la parte del asesor en la planilla.'))
+        m_in = comisiones.num(f.get('monto_asesor'))
+        if m_in is not None and comisiones._cent(m_in) != comisiones._cent(cu_as['asesor_monto']):
+            return redirect(volver + '?err=' + quote(
+                f"La parte del asesor no cuadra: la planilla dice {comisiones.usd(cu_as['asesor_monto'])} y se indicó "
+                f"{comisiones.usd(m_in)}. Suma estricta: no se guardó."))
     estado = 'en_transito' if canal == 'efectivo_lider' else 'recibido'
     if estado == 'recibido' and not archivos:
         return redirect(volver + '?err=' + quote('Adjunta el comprobante del cobro.'))
@@ -5097,11 +5121,8 @@ def comision_cobro(cid):
     if archivos:
         adjuntos.guardar(q, 'com_cobro', coid, archivos, _com_autor(), now_iso())
     if incluye:
-        m_as = comisiones.num(f.get('monto_asesor'))
-        if m_as is None:
-            cu = next((x for x in c['cuotas'] if x['n'] == cuota_n), None)
-            if cu and cu.get('asesor_monto') and cu.get('monto'):
-                m_as = round(float(cu['asesor_monto']) * min(1.0, monto_usd / float(cu['monto'])), 2)
+        cu = next((x for x in c['cuotas'] if x['n'] == cuota_n), None)
+        m_as = (cu or {}).get('asesor_monto')
         if m_as:
             q("""INSERT INTO comision_pagos (comision_id, cobro_id, beneficiario_slug, beneficiario, monto_usd, estado,
                  registrado_por, created_at) VALUES (%s,%s,%s,%s,%s,'pendiente',%s,%s)""",
@@ -5273,6 +5294,37 @@ def comisiones_import():
     res = comisiones.importar_historial(q, rows, portal_lib.asesores_meta(), now_iso(), pdfs, _pdf,
                                         reemplazar=bool(body.get('reemplazar')))
     return jsonify({'ok': True, **res, 'estado': _com_estado()})
+
+
+@app.post('/admin/comisiones/cierre')
+def comisiones_cierre_admin():
+    """Registra un cierre sin planilla (mismo resultado que «Registrar cierre» en la ficha), por orden de Presidencia.
+    Sin montos: el líder carga la planilla. Idempotente por cliente_id."""
+    if not os.environ.get('PORTAL_SYNC_KEY'):
+        return jsonify({'error': 'sync no configurado'}), 503
+    if not _sync_key_ok():
+        return jsonify({'error': 'forbidden'}), 403
+    b = request.get_json(silent=True) or {}
+    cid = str(b.get('cliente_id') or '').strip()[:80]
+    meta = portal_lib.asesor_by_user(str(b.get('asesor_slug') or ''))
+    tipo = b.get('tipo') if b.get('tipo') in ('Venta', 'Alquiler') else ''
+    if not cid or not meta or not tipo:
+        return jsonify({'error': 'cliente_id, asesor_slug y tipo (Venta/Alquiler) son obligatorios'}), 400
+    for k in ('fecha_reserva', 'fecha_firma'):
+        if b.get(k) and not _fecha_valida(str(b[k])):
+            return jsonify({'error': f'{k} inválida'}), 400
+    ex = q('SELECT id FROM comisiones WHERE cliente_id=%s', (cid,), fetch=True) or []
+    if ex:
+        return jsonify({'ok': True, 'id': ex[0]['id'], 'creada': False, 'estado': _com_estado()})
+    lslug = meta.get('lider') or ''
+    nid = _insert_id("""INSERT INTO comisiones (codigo, asesor_slug, asesor_nombre, lider_slug, lider_nombre, tipo, inmueble,
+            cliente_id, cliente, fecha_reserva, fecha_firma, observaciones, historico, creado_por, created_at)
+            VALUES (NULL,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,0,%s,%s)""",
+                     (meta['user'], meta.get('name'), lslug, _nombre_asesor(lslug) if lslug else '', tipo,
+                      str(b.get('inmueble') or '')[:200], cid, str(b.get('cliente') or '')[:120],
+                      b.get('fecha_reserva') or None, b.get('fecha_firma') or None, str(b.get('nota') or '')[:400],
+                      'jose', now_iso()))
+    return jsonify({'ok': True, 'id': nid, 'creada': True, 'estado': _com_estado()})
 
 
 def _com_estado():

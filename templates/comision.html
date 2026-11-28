@@ -46,6 +46,7 @@
         {% if cu.adelanto %}<div><dt>Adelanto descontado</dt><dd>{{ usd(cu.adelanto) }}</dd></div>{% endif %}
         {% if cu.inmobiliaria_neto is not none and cu.inmobiliaria_neto != cu.inmobiliaria_monto %}<div><dt>Inmobiliaria neto</dt><dd>{{ usd(cu.inmobiliaria_neto) }}</dd></div>{% endif %}
       </dl>
+      {% if cu.cuadrado_presidencia %}<p class="muted">Cuadrado por Presidencia (28-nov-2026).</p>{% endif %}
       {% if cu.reparto_no_suma %}<p class="cu-warn">El reparto suma {{ usd(cu.reparto_suma) }}, no {{ usd(cu.monto) }}.</p>{% endif %}
     </li>
   {% endfor %}
@@ -83,11 +84,11 @@
   <details class="sec com-det"{% if err %} open{% endif %}><summary class="btn-sum">+ Registrar cobro</summary>
     <form class="grid com-cobro" method="post" action="/comisiones/{{ c.id }}/cobros" enctype="multipart/form-data" style="margin-top:10px">
       <input type="hidden" name="csrf" value="{{ csrf }}">
-      <div class="wide"><label>Canal (solo oficiales)
+      <div class="wide"><p class="muted">Suma estricta: el cobro debe ser exacto lo que falta de la cuota; si no cuadra, no se guarda.</p><label>Canal (solo oficiales)
         <select name="canal" required data-canal>
           {% for k, v in canales.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}
         </select></label></div>
-      <div><label>Cuota <select name="cuota_n">{% for cu in c.cuotas if cu.estado != 'cobrada' %}<option value="{{ cu.n }}">Cuota {{ cu.n }} · {{ usd(cu.monto) }}</option>{% endfor %}</select></label></div>
+      <div><label>Cuota <select name="cuota_n">{% for cu in c.cuotas if cu.estado != 'cobrada' %}<option value="{{ cu.n }}">Cuota {{ cu.n }} · {{ usd(cu.monto) }}{% if cu.cobrado %} (faltan {{ usd(cu.monto - cu.cobrado) }}){% endif %}</option>{% endfor %}</select></label></div>
       <div><label>Fecha <input type="date" name="fecha" value="{{ hoy }}" required></label></div>
       <div data-solo="usd"><label>Monto US$ <input name="monto_usd" inputmode="decimal" placeholder="2187,50"></label></div>
       <div data-solo="bs" hidden><label>Monto Bs <input name="monto_bs" inputmode="decimal"></label></div>
@@ -95,7 +96,7 @@
       <div data-solo="zelle"><label>Emisor del Zelle <input name="emisor" maxlength="120" placeholder="Nombre de quien envía (p. ej. un tercero)"></label></div>
       <div><label>Referencia <input name="referencia" maxlength="80"></label></div>
       <div class="wide"><label class="chk"><input type="checkbox" name="incluye_asesor" value="1" data-incl> Incluye la parte del asesor (crea un pago pendiente al asesor)</label></div>
-      <div data-solo="incl" hidden><label>Monto para el asesor US$ <input name="monto_asesor" inputmode="decimal" placeholder="Según la planilla"></label></div>
+      <div data-solo="incl" hidden><label>Monto para el asesor US$ (debe ser el de la planilla) <input name="monto_asesor" inputmode="decimal" placeholder="Según la planilla"></label></div>
       <div class="wide" data-solo="comp"><label>Comprobante (obligatorio salvo efectivo en tránsito) <input type="file" name="comprobante" accept="{{ ACC }}"></label></div>
       <div class="wide"><label>Nota <textarea name="nota" maxlength="400" rows="2"></textarea></label></div>
       <div><button type="submit">Guardar cobro</button></div>
@@ -138,6 +139,7 @@
   <ul class="adj-list">{% for a in adj_planilla %}<li><a href="/comisiones/{{ c.id }}/adjuntos/comision/{{ c.id }}/{{ a.id }}" target="_blank" rel="noopener">{{ a.nombre }}</a><span class="adj-meta">{{ a.tam_fmt }} · {{ a.mime_corto }}</span><a class="adj-dl" href="/comisiones/{{ c.id }}/adjuntos/comision/{{ c.id }}/{{ a.id }}?dl=1">Descargar</a></li>{% endfor %}</ul>
   {% else %}<div class="empty">Sin PDF de planilla.</div>{% endif %}
   {% if c.comprobante_hist %}<p class="com-obs"><b>Comprobante (historial):</b><br>{{ c.comprobante_hist|replace('\n', '<br>'|safe) }}</p>{% endif %}
+  {% if c.cuadrado_presidencia %}<p class="com-obs"><b>Cuadrado por Presidencia (28-nov-2026).</b> José revisó el reparto de este cierre y cuadraba.</p>{% endif %}
   {% if c.observaciones %}<p class="com-obs"><b>Observaciones:</b><br>{{ c.observaciones|replace('\n', '<br>'|safe) }}</p>{% endif %}
 </section>
 <script>

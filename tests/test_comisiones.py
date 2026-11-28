@@ -70,9 +70,9 @@ def test_estado_y_alertas_at010(monkeypatch):
     c2 = comisiones.calcular(comisiones.cargar(appmod.q, _id('AT-010')), date(2026, 12, 23))
     assert any(a[0] == 'proxima' and 'Cuota 2' in a[1] for a in c2['alertas'])
     u = comisiones.calcular(comisiones.cargar(appmod.q, _id('SIN-CODIGO-2')), date(2026, 11, 28))
-    assert u['estado'] == 'Pagada' and any(a[0] == 'reparto' for a in u['alertas'])
+    assert u['estado'] == 'Pagada' and not any(a[0] == 'reparto' for a in u['alertas'])
     h = cliente('jose').get('/comisiones').get_data(as_text=True)
-    assert 'Cuota vencida' in h and 'AT-010' in h and 'Reparto que no suma' in h
+    assert 'Cuota vencida' in h and 'AT-010' in h and 'Reparto que no suma' not in h
 
 
 def test_codigo_unico_obligatorio(monkeypatch):
@@ -179,9 +179,13 @@ def test_bolivares_y_efectivo_en_transito(monkeypatch):
     cid = _id('AT-010')
     r = _cobro('ana', cid, canal='bancamiga_maritza', monto_usd='', monto_bs='', tasa_bcv='')
     assert 'err=' in r.headers['Location']
-    _cobro('ana', cid, canal='bancamiga_maritza', monto_usd='', monto_bs='1.000.000,00', tasa_bcv='400', emisor='')
+    # Suma estricta: 1.000.000 Bs a 400 = US$ 2.500 no cuadra con la cuota (2.187,50): no se guarda.
+    r = _cobro('ana', cid, canal='bancamiga_maritza', monto_usd='', monto_bs='1.000.000,00', tasa_bcv='400', emisor='')
+    assert 'no+cuadra' in r.headers['Location'] or 'no%20cuadra' in r.headers['Location']
+    assert not appmod.q('SELECT id FROM comision_cobros WHERE comision_id=%s', (cid,), fetch=True)
+    _cobro('ana', cid, canal='bancamiga_maritza', monto_usd='', monto_bs='875.000,00', tasa_bcv='400', emisor='')
     co = appmod.q('SELECT * FROM comision_cobros WHERE comision_id=%s', (cid,), fetch=True)[0]
-    assert co['moneda'] == 'VES' and co['monto_bs'] == 1000000.0 and co['tasa_bcv'] == 400.0 and co['monto_usd'] == 2500.0
+    assert co['moneda'] == 'VES' and co['monto_bs'] == 875000.0 and co['tasa_bcv'] == 400.0 and co['monto_usd'] == 2187.5
     appmod.q('DELETE FROM comision_cobros')
     vieja = (date.today() - timedelta(days=9)).isoformat()
     _cobro('ana', cid, canal='efectivo_lider', fecha=vieja, emisor='', comprobante=(io.BytesIO(b''), ''))
@@ -220,3 +224,54 @@ def test_modulo_comisiones_en_menu():
     assert 'href="/comisiones"' in h and 'Mis Comisiones' in h and 'href="/comisiones/nueva"' not in h
     ha = cliente('ana').get('/modulos').get_data(as_text=True)
     assert 'href="/comisiones/nueva"' in ha
+
+
+def test_historial_sin_alerta_de_reparto(monkeypatch):
+    """Historial: Presidencia lo cuadró (28-nov). Sin alerta «Reparto que no suma»; queda la observación."""
+    _limpia()
+    _importar(monkeypatch)
+    u = comisiones.calcular(comisiones.cargar(appmod.q, _id('SIN-CODIGO-2')), date(2026, 11, 28))
+    assert not any(a[0] == 'reparto' for a in u['alertas']) and u['cuadrado_presidencia']
+    h = cliente('jose').get('/comisiones').get_data(as_text=True)
+    assert 'Reparto que no suma' not in h and 'Cuota vencida' in h and 'AT-010' in h
+    hd = cliente('jose').get(f"/comisiones/{_id('SIN-CODIGO-2')}").get_data(as_text=True)
+    assert 'Cuadrado por Presidencia (28-nov-2026)' in hd and 'El reparto suma' not in hd
+
+
+def test_suma_estricta_planilla_y_cobro(monkeypatch):
+    _limpia()
+    _importar(monkeypatch)
+    r = _planilla('ana', cuota_inmob_1='249.99')
+    assert r.status_code == 400 and 'Debe cuadrar exacto' in r.get_data(as_text=True)
+    assert not appmod.q("SELECT id FROM comisiones WHERE codigo='CP-005'", fetch=True)
+    r = _planilla('ana', monto_forrent='1200', planilla=(io.BytesIO(PDF), 'p.pdf'))
+    assert r.status_code == 400 and 'parte de For Rent' in r.get_data(as_text=True)
+    r = _planilla('ana', cuota_asesor_1='', cuota_lider_1='', cuota_inmob_1='', planilla=(io.BytesIO(PDF), 'p.pdf'))
+    assert r.status_code == 400 and 'indica el reparto' in r.get_data(as_text=True)
+    assert _planilla('ana', planilla=(io.BytesIO(PDF), 'p.pdf')).status_code == 302
+    cid = _id('AT-010')
+    r = _cobro('ana', cid, monto_usd='2000')
+    assert 'no+cuadra' in r.headers['Location'] or 'no%20cuadra' in r.headers['Location']
+    r = _cobro('ana', cid, incluye_asesor='1', monto_asesor='1700')
+    assert 'err=' in r.headers['Location']
+    assert not appmod.q('SELECT id FROM comision_cobros WHERE comision_id=%s', (cid,), fetch=True)
+    assert _cobro('ana', cid).headers['Location'].endswith('ok=cobro')
+    r = _cobro('ana', cid)  # la cuota 1 ya está cubierta
+    assert 'err=' in r.headers['Location']
+
+
+def test_cierre_admin_sin_montos(monkeypatch):
+    _limpia()
+    monkeypatch.setenv('PORTAL_SYNC_KEY', KEY)
+    body = {'cliente_id': 'wilmer_torres_20261118', 'cliente': 'Wilmer Torres', 'asesor_slug': 'ana', 'tipo': 'Alquiler',
+            'inmueble': 'Casa en Urb. La Campiña', 'fecha_reserva': '2026-11-28'}
+    c = appmod.app.test_client()
+    assert c.post('/admin/comisiones/cierre', json=body).status_code == 403
+    r = c.post('/admin/comisiones/cierre', headers={'X-Portal-Sync-Key': KEY}, json=body).get_json()
+    assert r['creada'] is True
+    assert c.post('/admin/comisiones/cierre', headers={'X-Portal-Sync-Key': KEY}, json=body).get_json()['creada'] is False
+    x = comisiones.calcular(comisiones.cargar(appmod.q, r['id']), date(2026, 11, 28))
+    assert x['estado'] == 'Cierre sin planilla' and any(a[0] == 'sin_planilla' for a in x['alertas'])
+    assert x['precio'] is None and x['comision_total'] is None and not x['cuotas']
+    h = cliente('ana').get('/comisiones?t=abiertas').get_data(as_text=True)
+    assert 'Casa en Urb. La Campiña' in h and 'Cierre sin planilla' in h

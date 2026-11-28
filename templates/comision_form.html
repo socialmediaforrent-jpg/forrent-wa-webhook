@@ -26,7 +26,7 @@
   <div><label>Punta For Rent <select name="punta_forrent">{% for t in ('Captadora', 'Cerradora', 'Ambas') %}<option {{ 'selected' if v('punta_forrent', c.punta_forrent if c else '') == t else '' }}>{{ t }}</option>{% endfor %}</select></label></div>
   <div><label>Otra inmobiliaria <input name="contraparte" maxlength="120" value="{{ v('contraparte', c.contraparte if c and c.contraparte else '') }}"></label></div>
   <div><label>Su punta / asesor <input name="punta_contraparte" maxlength="120" value="{{ v('punta_contraparte', c.punta_contraparte if c and c.punta_contraparte else '') }}"></label></div>
-  <div class="wide"><h2 class="com-h">Cuotas y reparto</h2><p class="muted">Asesor + líder + inmobiliaria debe sumar el monto de cada cuota; si no suma, se guarda pero queda la alerta.</p></div>
+  <div class="wide"><h2 class="com-h">Cuotas y reparto</h2><p class="muted">Suma estricta: asesor + líder + inmobiliaria debe sumar exacto el monto de cada cuota, y las cuotas, la parte de For Rent. Si no cuadra, no se guarda.</p></div>
   {% for i in range(1, 5) %}
   {% set cu = cu0[i-1] if cu0|length >= i else none %}
   <fieldset class="wide com-cuota"{% if i > 2 and not cu and not f.get('cuota_monto_' ~ i) %} data-extra hidden{% endif %}>

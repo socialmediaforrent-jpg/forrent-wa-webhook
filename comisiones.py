@@ -262,8 +262,13 @@ def calcular(c, hoy=None, adj=None):
             s = sum(float(p or 0) for p in partes)
             cu['reparto_suma'] = s
             if abs(s - monto) > 0.05:
-                cu['reparto_no_suma'] = True
-                alertas.append(('reparto', f"Cuota {cu['n']}: el reparto suma {usd(s)} y la cuota es {usd(monto)} (diferencia {usd(s - monto)})."))
+                if c.get('historico'):
+                    # Historial: Presidencia sacó las cuentas y cuadraban (José, 28-nov 12:17). Sin alerta.
+                    cu['cuadrado_presidencia'] = True
+                    c['cuadrado_presidencia'] = True
+                else:
+                    cu['reparto_no_suma'] = True
+                    alertas.append(('reparto', f"Cuota {cu['n']}: el reparto suma {usd(s)} y la cuota es {usd(monto)} (diferencia {usd(s - monto)})."))
     cuotas = c.get('cuotas') or []
     if not cuotas:
         estado = c.get('estado_hist') or 'Pendiente'
@@ -306,6 +311,42 @@ def calcular(c, hoy=None, adj=None):
                          if cuotas and all(cu.get('asesor_monto') is not None for cu in cuotas) else None)
     c['codigo_irregular'] = bool(c.get('codigo')) and not COD_RE.match(norm_codigo(c.get('codigo')))
     return c
+
+
+OBS_CUADRADO = 'Cuadrado por Presidencia (28-nov-2026)'
+
+
+def _cent(v):
+    return int(round(float(v or 0) * 100))
+
+
+def validar_reparto_estricto(cuotas, monto_forrent=None):
+    """Suma estricta para planillas nuevas (José, 28-nov): asesor + líder + inmobiliaria = monto de cada cuota,
+    al céntimo; y las cuotas suman la parte de For Rent si se indicó. '' si cuadra; si no, el error."""
+    for cu in cuotas:
+        partes = [cu.get('asesor'), cu.get('lider'), cu.get('inmob')]
+        if all(p is None for p in partes):
+            return f"Cuota {cu['n']}: indica el reparto (asesor, líder e inmobiliaria). Debe sumar {usd(cu['monto'])}."
+        s = sum(_cent(p) for p in partes)
+        if s != _cent(cu['monto']):
+            return (f"Cuota {cu['n']}: el reparto suma {usd(s / 100)} y la cuota es {usd(cu['monto'])} "
+                    f"(diferencia {usd((s - _cent(cu['monto'])) / 100)}). Debe cuadrar exacto para guardar.")
+    if monto_forrent is not None:
+        tot = sum(_cent(cu['monto']) for cu in cuotas)
+        if tot != _cent(monto_forrent):
+            return (f"Las cuotas suman {usd(tot / 100)} y la parte de For Rent es {usd(monto_forrent)}. "
+                    f"Deben cuadrar exacto para guardar.")
+    return ''
+
+
+def esperado_cuota(c, cuota_n):
+    """Lo que falta por cobrar de esa cuota (recibido + en tránsito ya cuentan)."""
+    cu = next((x for x in c.get('cuotas') or [] if x['n'] == cuota_n), None)
+    if not cu or cu.get('cobrada_hist'):
+        return None
+    ya = sum(_cent(co.get('monto_usd')) for co in c.get('cobros') or []
+             if co.get('cuota_n') == cuota_n and co.get('estado') in ('recibido', 'en_transito'))
+    return (_cent(cu.get('monto')) - ya) / 100
 
 
 ORDEN_ALERTA = ['vencida', 'transito', 'sin_pagar', 'proxima', 'sin_planilla', 'comprobante', 'reparto']
