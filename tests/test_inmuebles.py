@@ -650,3 +650,12 @@ def test_importar_enlace_ml_por_mlv_de_alianza_sin_codigo():
     it = {'codigo': '—', 'codigo_ml': 'MLV-1033098684', 'origen': 'alianza', 'zona': 'El Encantado'}
     assert links_inventario._item_por_codigo('MLV-1033098684', [it], lambda *a, **k: []) is it
     assert links_inventario._item_por_codigo('MLV-1', [it], lambda *a, **k: []) is None
+
+
+def test_barra_inferior_mide_lo_que_se_reserva_sin_franja_blanca():
+    """Inicio: la barra inferior debe medir --bottom (si no, asoma una franja clara entre el hero y la barra)."""
+    import re
+    css = open(os.path.join(os.path.dirname(__file__), '..', 'static', 'app.css'), encoding='utf-8').read()
+    nav = re.search(r'\n\.bottomnav\{[^}]*\}', css).group(0)
+    assert 'min-height:calc(var(--bottom)' in nav and 'box-sizing:border-box' in nav
+    assert 'body.page-inicio > main{' in css and '- 1px)' in css
