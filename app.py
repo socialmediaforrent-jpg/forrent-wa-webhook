@@ -6057,6 +6057,70 @@ def feed_agentiz_estado():
                     'omitidos': d.get('omitidos', []), 'token_configurado': bool(os.environ.get('AGENTIZ_FEED_TOKEN', '').strip())})
 
 
+# --- Feed Trovit para Bienes Online (solo propios permitidos; la caja lo genera desde Wasi y lo empuja) ---
+_FEED_TROVIT = 'feed_trovit_bienesonline.json'
+
+
+def _feed_trovit_guardado():
+    r = q('SELECT datos FROM portal_datos WHERE nombre = %s', (_FEED_TROVIT,), fetch=True) or []
+    if not r:
+        return None
+    d = r[0]['datos']
+    return json.loads(d) if isinstance(d, str) else d
+
+
+@app.get('/feeds/bienesonline-trovit.xml')
+def feed_trovit_publico():
+    """XML Trovit para la importación de Bienes Online. Público (solo datos de ficha + contacto de la empresa);
+    404 mientras la caja no haya empujado nada."""
+    d = _feed_trovit_guardado()
+    if not d or not d.get('xml'):
+        abort(404)
+    resp = Response(d['xml'], mimetype='application/xml')
+    resp.headers['Cache-Control'] = 'public, max-age=300'
+    resp.headers['X-Robots-Tag'] = 'noindex, nofollow'
+    return resp
+
+
+@app.post('/admin/feeds/trovit')
+def feed_trovit_empujar():
+    """La caja empuja el XML Trovit generado desde la API de Wasi. Misma llave que /admin/portal-sync. Valida antes de guardar."""
+    if not os.environ.get('PORTAL_SYNC_KEY'):
+        return jsonify({'error': 'sync no configurado'}), 503
+    if not _sync_key_ok():
+        return jsonify({'error': 'forbidden'}), 403
+    import trovit_feed
+    body = request.get_json(silent=True) or {}
+    xml = body.get('xml')
+    if not isinstance(xml, str) or len(xml) > 5_000_000:
+        return jsonify({'error': 'falta xml'}), 400
+    errs = trovit_feed.validar_xml(xml)
+    if errs:
+        return jsonify({'error': 'xml inválido', 'errores': errs[:20]}), 422
+    n = xml.count('<ad>')
+    prev = _feed_trovit_guardado() or {}
+    if not n or (prev.get('n') and n < int(prev['n']) // 2):
+        return jsonify({'error': f'{n} anuncios contra {prev.get("n")}; rechazado'}), 409
+    act = datetime.now(timezone.utc).isoformat()
+    d = {'xml': xml, 'n': n, 'actualizado': act, 'incluidos': body.get('incluidos') or [], 'omitidos': body.get('omitidos') or []}
+    if IS_PG:
+        q("""INSERT INTO portal_datos (nombre, datos, actualizado) VALUES (%s, %s, %s)
+             ON CONFLICT (nombre) DO UPDATE SET datos = EXCLUDED.datos, actualizado = EXCLUDED.actualizado""", (_FEED_TROVIT, d, act))
+    else:
+        q('INSERT OR REPLACE INTO portal_datos (nombre, datos, actualizado) VALUES (%s, %s, %s)', (_FEED_TROVIT, d, act))
+    return jsonify({'ok': True, 'anuncios': n, 'actualizado': act})
+
+
+@app.get('/admin/feeds/trovit')
+def feed_trovit_estado():
+    """Estado del feed Trovit (sin el XML) para la caja. Misma llave."""
+    if not _sync_key_ok():
+        return jsonify({'error': 'forbidden'}), 403
+    d = _feed_trovit_guardado() or {}
+    return jsonify({'anuncios': d.get('n', 0), 'actualizado': d.get('actualizado'), 'incluidos': d.get('incluidos', []),
+                    'omitidos': d.get('omitidos', [])})
+
+
 init_db()
 
 
