@@ -4467,8 +4467,10 @@ def aprobar_solicitud(sid):
 # --- Visitas
 def _clientes_estatus(slug):
     asig, act, _ = portal_lib.load_asignados(slug=slug)
-    out = [{'nombre': c.get('nombre') or 'Cliente', 'estatus': c.get('estatus') or '', 'inmueble': c.get('inmueble') or '', 'origen': 'Asignado'} for c in asig]
-    out += [{'nombre': r['nombre'], 'estatus': r['status'], 'inmueble': _busca(r), 'origen': 'Propio'} for r in _db_propios([slug])]
+    out = [{'id': c.get('id') or '', 'nombre': c.get('nombre') or 'Cliente', 'estatus': c.get('estatus') or '',
+            'inmueble': c.get('inmueble') or '', 'origen': 'Asignado'} for c in asig]
+    out += [{'id': str(r.get('id') or ''), 'nombre': r['nombre'], 'estatus': r['status'], 'inmueble': _busca(r),
+             'origen': 'Propio'} for r in _db_propios([slug])]
     return out, act
 
 
@@ -4732,6 +4734,9 @@ def ofertas():
     cli, act = _clientes_estatus(u['user'])
     de_estatus = [c for c in cli if c['estatus'] in ('Oferta realizada', 'Oferta aceptada')
                   and (u['user'], _nombre_clave(c.get('nombre'))) not in avanz] if t in ('realizada', 'todas') else []
+    por_nombre = {_nombre_clave(c.get('nombre')): c.get('id') for c in cli if c.get('id')}
+    for r in regs:
+        r['cliente_id'] = por_nombre.get(_nombre_clave(r.get('cliente'))) or ''
     return _hdr(render_template('ofertas.html', t=t, regs=regs, de_estatus=de_estatus, act=_fecha_corta(act), err=err,
                                 ok='Oferta registrada.' if request.args.get('ok') == '1' else '', csrf=portal_lib.csrf_token(u),
                                 puede=u['role'] != 'admin', ver_asesor=ver_asesor), 400 if err else 200)

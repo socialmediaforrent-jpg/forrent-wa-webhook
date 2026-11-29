@@ -256,6 +256,24 @@ details.fase-sec .inv{margin:0 0 8px}
 .inv-meta{font-size:12.5px;color:var(--muted);display:flex;flex-direction:column;gap:2px;align-items:stretch;min-width:0}
 .inv-l1{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;max-width:360px}
 .inv-l1 .inv-cod{min-width:0;overflow-wrap:anywhere}
+
+/* Ofertas: lista numerada compacta que se expande al tocar (José, 29-nov-2026). */
+.of-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px;counter-reset:none}
+.of-item{background:#fff;border-radius:12px;box-shadow:var(--sombra);overflow:hidden}
+.of-item>summary.of-sum{display:flex;gap:10px;align-items:center;padding:10px 12px;cursor:pointer;list-style:none;min-height:64px;font:inherit;color:inherit}
+.of-item>summary.of-sum::-webkit-details-marker,.of-item>summary.of-sum::marker{display:none;content:''}
+.of-item>summary.of-sum::before{content:'';width:8px;height:8px;border-right:2px solid #333;border-bottom:2px solid #333;transform:rotate(45deg);margin:0 2px 0 2px;flex:none;transition:transform .15s}
+.of-item[open]>summary.of-sum::before{transform:rotate(225deg);margin-top:4px}
+.of-item[open]>summary.of-sum,.of-item>summary.of-sum:hover,.of-item>summary.of-sum:focus-visible{background:#fffaf6;outline:none}
+.of-item[open]>summary.of-sum{border-bottom:1px solid var(--linea,#eceef2)}
+.of-item>summary.of-sum:focus-visible{box-shadow:0 0 0 3px var(--naranja-suave) inset}
+.of-sum .inv-body{min-width:0;flex:1}
+.of-meta{font-size:12.5px;color:var(--muted);display:flex;flex-wrap:wrap;gap:2px 0;align-items:center}
+.of-meta>span{min-width:0}
+.of-meta>span:not(:last-child)::after{content:'·';margin:0 6px;color:#c3c8d2}
+.of-exp{padding:4px 12px 12px}
+.of-exp .cf-filas{margin:0}
+.of-mas{margin:10px 0 0;font-size:13.5px}
 .inv-l1 .op{margin-left:auto;flex:none;min-width:62px;text-align:center;box-sizing:border-box}
 .inv-l2{display:flex;align-items:center;gap:0;min-width:0;white-space:nowrap}
 .inv-l2 .inv-est{min-width:0;overflow:hidden;text-overflow:ellipsis}

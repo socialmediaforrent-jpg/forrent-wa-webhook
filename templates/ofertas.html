@@ -1,26 +1,84 @@
 {% extends 'base.html' %}{% set nav='ofertas' %}{% block title %}Ofertas{% endblock %}
 {% block body %}
 
+{% macro inm_corto(s) -%}
+{%- set t = (s or '')|trim -%}
+{%- if not t -%}—{%- elif t|length > 52 -%}{{ t[:52].rstrip() }}…{%- else -%}{{ t }}{%- endif -%}
+{%- endmacro %}
+
+{% macro fila_estatus(c, i) %}
+<li>
+  <details class="of-item">
+    <summary class="of-sum">
+      <span class="inv-n" aria-hidden="true">{{ i }}</span>
+      <span class="inv-body">
+        <span class="inv-title">{{ c.nombre }}</span>
+        <span class="of-meta">
+          <span>{{ inm_corto(c.inmueble) }}</span>
+          <span>sin dato</span>
+        </span>
+      </span>
+    </summary>
+    <div class="of-exp">
+      <dl class="cf-filas">
+        <div><dt>Tipo</dt><dd>Según estatus del cliente</dd></div>
+        <div><dt>Cliente</dt><dd>{% if c.id %}<a href="/mis-clientes?abrir={{ c.id }}">{{ c.nombre }}</a>{% else %}{{ c.nombre }}{% endif %}</dd></div>
+        <div><dt>Inmueble</dt><dd>{{ c.inmueble or '—' }}</dd></div>
+        <div><dt>Monto</dt><dd><span class="muted">sin dato</span></dd></div>
+        <div><dt>Condiciones</dt><dd>—</dd></div>
+        <div><dt>Adjuntos</dt><dd>—</dd></div>
+        <div><dt>Estatus</dt><dd><span class="pill">{{ c.estatus }}</span></dd></div>
+      </dl>
+    </div>
+  </details>
+</li>
+{% endmacro %}
+
+{% macro fila_reg(o, i) %}
+<li>
+  <details class="of-item">
+    <summary class="of-sum">
+      <span class="inv-n" aria-hidden="true">{{ i }}</span>
+      <span class="inv-body">
+        <span class="inv-title">{{ o.cliente }}</span>
+        <span class="of-meta">
+          <span>{{ inm_corto(o.inmueble) }}</span>
+          <span>{{ o.monto or '—' }}</span>
+          <span>{{ o.fecha or 'sin fecha' }}</span>
+        </span>
+      </span>
+    </summary>
+    <div class="of-exp">
+      <dl class="cf-filas">
+        <div><dt>Tipo</dt><dd><span class="pill{{ ' asig' if o.tipo=='realizada' else '' }}">{{ 'Enviada' if o.tipo=='realizada' else 'Recibida' }}</span></dd></div>
+        {% if ver_asesor %}<div><dt>Asesor</dt><dd>{{ o.asesor_nombre or o.asesor_slug }}</dd></div>{% endif %}
+        <div><dt>Cliente</dt><dd>{% if o.cliente_id %}<a href="/mis-clientes?abrir={{ o.cliente_id }}">{{ o.cliente }}</a>{% else %}<a href="/ofertas/{{ o.id }}">{{ o.cliente }}</a>{% endif %}</dd></div>
+        <div><dt>Inmueble</dt><dd>{{ o.inmueble or '—' }}</dd></div>
+        <div><dt>Monto</dt><dd>{{ o.monto or '—' }}</dd></div>
+        <div><dt>Condiciones</dt><dd>{{ o.nota or '—' }}</dd></div>
+        <div><dt>Adjuntos</dt><dd>{% if o.n_adjuntos %}<a href="/ofertas/{{ o.id }}">{{ o.n_adjuntos }} adjunto{{ 's' if o.n_adjuntos != 1 else '' }}</a>{% else %}—{% endif %}</dd></div>
+        <div><dt>Estatus</dt><dd><span class="pill{{ ' asig' if o.tipo=='realizada' else '' }}">{{ 'Enviada' if o.tipo=='realizada' else 'Recibida' }}</span></dd></div>
+      </dl>
+      <p class="of-mas"><a href="/ofertas/{{ o.id }}">Ver ficha y adjuntos</a></p>
+    </div>
+  </details>
+</li>
+{% endmacro %}
+
 <h1 class="page">Ofertas</h1>
-<p class="lead">Solo lo que registres tú{% if t in ('realizada', 'todas') %} y los clientes con estatus de oferta en la copia del {{ act }}{% endif %}. No se calculan montos. Puedes adjuntar PDF e imágenes a cada oferta.</p>
+<p class="lead">Solo lo que registres tú{% if t in ('realizada', 'todas') %} y los clientes con estatus de oferta en la copia del {{ act }}{% endif %}. No se calculan montos. Puedes adjuntar PDF e imágenes a cada oferta. Toca una fila para ver el detalle.</p>
 <nav class="tabs"><a href="/ofertas?t=recibidas" class="{{ 'on' if t=='recibida' else '' }}">Recibidas</a><a href="/ofertas?t=enviadas" class="{{ 'on' if t=='realizada' else '' }}">Enviadas</a><a href="/ofertas?t=todas" class="{{ 'on' if t=='todas' else '' }}">Todas</a></nav>
 {% if ok %}<p class="alert ok">{{ ok }}</p>{% endif %}
 {% if err %}<p class="alert err">{{ err }}</p>{% endif %}
-{% if de_estatus %}<section class="sec"><h2>Según estatus del cliente</h2><table class="inv"><thead><tr><th>Cliente</th><th>Estatus</th><th>Monto</th></tr></thead><tbody>
-{% for c in de_estatus %}<tr><td data-label="Cliente"><b>{{ c.nombre }}</b></td><td data-label="Estatus"><span class="pill">{{ c.estatus }}</span></td><td data-label="Monto"><span class="muted">sin dato</span></td></tr>{% endfor %}</tbody></table></section>{% endif %}
+{% if de_estatus %}<section class="sec"><h2>Según estatus del cliente</h2>
+<ol class="of-list">
+{% for c in de_estatus %}{{ fila_estatus(c, loop.index) }}{% endfor %}
+</ol></section>{% endif %}
 <section class="sec"><h2>Registradas</h2>
 {% if not regs %}<div class="empty">No hay ofertas {{ {'recibida': 'recibidas', 'realizada': 'enviadas'}.get(t, '') }} registradas.</div>{% else %}
-<table class="inv"><thead><tr><th>Fecha</th>{% if t=='todas' %}<th>Tipo</th>{% endif %}{% if ver_asesor %}<th>Asesor</th>{% endif %}<th>Cliente</th><th>Inmueble</th><th>Monto</th><th>Adjuntos</th></tr></thead><tbody>
-{% for o in regs %}<tr>
-  <td data-label="Fecha">{{ o.fecha or 'sin fecha' }}</td>
-  {% if t=='todas' %}<td data-label="Tipo"><span class="pill{{ ' asig' if o.tipo=='realizada' else '' }}">{{ 'Enviada' if o.tipo=='realizada' else 'Recibida' }}</span></td>{% endif %}
-  {% if ver_asesor %}<td data-label="Asesor">{{ o.asesor_nombre or o.asesor_slug }}</td>{% endif %}
-  <td data-label="Cliente"><b><a href="/ofertas/{{ o.id }}">{{ o.cliente }}</a></b></td>
-  <td data-label="Inmueble">{{ o.inmueble or '—' }}</td>
-  <td data-label="Monto">{{ o.monto or '—' }}</td>
-  <td data-label="Adjuntos">{% if o.n_adjuntos %}<a href="/ofertas/{{ o.id }}">{{ o.n_adjuntos }}</a>{% else %}—{% endif %}</td>
-</tr>{% endfor %}
-</tbody></table>{% endif %}</section>
+<ol class="of-list">
+{% for o in regs %}{{ fila_reg(o, loop.index) }}{% endfor %}
+</ol>{% endif %}</section>
 {% if puede %}<details class="sec" {{ 'open' if err else '' }}><summary class="btn-sum">+ Registrar oferta</summary>
 <form class="grid" method="post" action="/ofertas" enctype="multipart/form-data" style="margin-top:10px"><input type="hidden" name="csrf" value="{{ csrf }}">
   <div><label>Tipo <select name="tipo"><option value="recibida" {{ 'selected' if t=='recibida' else '' }}>Recibida</option><option value="realizada" {{ 'selected' if t=='realizada' else '' }}>Enviada</option></select></label></div>
