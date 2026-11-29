@@ -7,6 +7,7 @@ Endpoints
   GET  /api/events?since_id=N        -> (Bearer WA_READ_KEY) mensajes/estados nuevos para los scripts de la caja
   POST /api/outbound                 -> (Bearer WA_READ_KEY) registra una respuesta enviada desde la caja
   GET  /api/last_inbound?wa_id=...   -> (Bearer WA_READ_KEY) último mensaje entrante de un número
+  GET  /.well-known/assetlinks.json  -> Digital Asset Links para la app de Google Play (pública, sin login)
   GET  /privacidad                   -> política de privacidad (pública, sin login)
   GET  /eliminar-datos               -> cómo solicitar la eliminación de datos (pública, sin login)
   GET  /terminos                     -> términos de servicio breves (pública, sin login)
@@ -3157,6 +3158,19 @@ def portal_links_export_api():
 
 def _legal_page(page, title):
     return _panel_headers(render_template('legal.html', page=page, title=title))
+
+
+
+@app.get('/.well-known/assetlinks.json')
+def assetlinks():
+    """Digital Asset Links para la app TWA de Google Play. Pública, sin login."""
+    path = os.path.join(app.static_folder, 'assetlinks.json')
+    with open(path, 'rb') as fh:
+        body = fh.read()
+    resp = make_response(body)
+    resp.headers['Content-Type'] = 'application/json'
+    resp.headers['Cache-Control'] = 'public, max-age=3600'
+    return resp
 
 
 @app.get('/privacidad')

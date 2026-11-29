@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.grupoinmobiliarioforrent.online",
+      "sha256_cert_fingerprints": [
+        "E2:14:B0:59:E3:3E:90:45:8D:4C:52:40:B3:BF:5D:46:88:24:38:AB:9B:BD:8E:CD:28:7E:2C:15:0C:FE:E0:D3"
+      ]
+    }
+  }
+]
