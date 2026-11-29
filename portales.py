@@ -13,6 +13,7 @@ Reglas:
 """
 from __future__ import annotations
 
+import json
 import re
 import threading
 import unicodedata
@@ -148,6 +149,49 @@ _CAIDO_TXT = ('publicación finalizada', 'publicacion finalizada', 'publicación
 _NO_ENCONTRADO = ('página no encontrada', 'pagina no encontrada', 'page not found', 'no encontrado', 'error 404')
 
 
+def _estado_propiedash(status, html):
+    """Estado de una ficha Propiedash que respondió 2xx.
+
+    No se buscan frases como «publicación pausada» en el HTML: viven en el
+    diccionario i18n aunque el anuncio esté activo. La señal real es el
+    JSON-LD ``RealEstateListing`` y la disponibilidad de la oferta.
+    """
+    listing = False
+    no_disponible = False
+    bloques = re.findall(
+        r'<script[^>]*type=["\']application/ld\+json["\'][^>]*>(.*?)</script>',
+        html or '',
+        flags=re.I | re.S,
+    )
+    for raw in bloques:
+        try:
+            data = json.loads(raw)
+        except (json.JSONDecodeError, TypeError, ValueError):
+            continue
+        pila = [data]
+        while pila:
+            o = pila.pop()
+            if isinstance(o, list):
+                pila.extend(o)
+                continue
+            if not isinstance(o, dict):
+                continue
+            typ = o.get('@type')
+            tipos = [str(x).lower() for x in (typ if isinstance(typ, list) else [typ]) if x]
+            if 'realestatelisting' in tipos:
+                listing = True
+            if 'offer' in tipos:
+                avail = str(o.get('availability') or '').lower()
+                if any(x in avail for x in ('outofstock', 'soldout', 'discontinued')):
+                    no_disponible = True
+            pila.extend(v for v in o.values() if isinstance(v, (dict, list)))
+    if no_disponible:
+        return 'caido', status, 'El portal dice que la publicación terminó'
+    if listing:
+        return 'ok', status, ''
+    return 'caido', status, 'El portal muestra una página genérica o "no encontrada"'
+
+
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
@@ -166,7 +210,8 @@ def verificar(portal, url, timeout=12):
                                                    'Accept': 'text/html,application/xhtml+xml'})
         try:
             r = opener.open(req, timeout=timeout)
-            status, headers, body = r.status, r.headers, r.read(250_000)
+            limite = 1_000_000 if portal == 'propiedash' else 250_000
+            status, headers, body = r.status, r.headers, r.read(limite)
         except urllib.error.HTTPError as e:
             status, headers = e.code, e.headers
             try:
@@ -191,6 +236,8 @@ def verificar(portal, url, timeout=12):
         if status in (403, 429, 503) and (headers.get('cf-mitigated') or any(t in txt for t in _ANTIBOT_TXT)):
             return 'protegido', status, 'El portal bloquea robots (Cloudflare)'
         if 200 <= status < 300:
+            if portal == 'propiedash':
+                return _estado_propiedash(status, txt)
             if any(t in txt for t in _CAIDO_TXT):
                 return 'caido', status, 'El portal dice que la publicación terminó'
             m = re.search(r'<title[^>]*>([^<]*)', txt)
