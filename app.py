@@ -260,6 +260,9 @@ def init_db():
         id {SERIAL}, ts TEXT NOT NULL, admin_slug TEXT NOT NULL,
         view_as TEXT, method TEXT NOT NULL, path TEXT NOT NULL, action TEXT NOT NULL)""")
     q("CREATE INDEX IF NOT EXISTS ver_como_audit_ts ON ver_como_audit (ts)")
+    # 29-nov-2026: ficha estructurada de cada asignación (mismos datos del correo v2). Aditiva.
+    q("""CREATE TABLE IF NOT EXISTS asignacion_fichas (
+        cid TEXT PRIMARY KEY, data TEXT NOT NULL, updated_at TEXT NOT NULL)""")
     try:
         passwords.init(q, SERIAL)  # Credenciales en BD y tokens de restablecimiento (aditivas)
     except Exception:
@@ -2684,11 +2687,25 @@ def _fichas_clientes(clientes):
             of_de.setdefault((r.get('asesor_slug') or '', _nombre_clave(r.get('cliente'))), []).append(r)
     except Exception:
         log.exception('ofertas en ficha')
+    fichas = {}
+    try:  # 29-nov-2026: ficha estructurada guardada al asignar (crm-write op=ficha)
+        for r in q("SELECT cid AS key, data AS value FROM asignacion_fichas", fetch=True) or []:
+            v = r.get('value')
+            if isinstance(v, (bytes, memoryview)):
+                v = bytes(v).decode()
+            if isinstance(v, str):
+                v = json.loads(v)
+            if isinstance(v, str):
+                v = json.loads(v)
+            if isinstance(v, dict):
+                fichas[r['key']] = v
+    except Exception:
+        log.exception('fichas de asignación')
     for c in asig:
         cid = c.get('id') or ''
         info = asignacion_info.parse_asignacion({
             'inmueble': c.get('inmueble') or '', 'operacion': c.get('operacion') or c.get('busca') or '',
-            'tipo_lead': c.get('tipo_lead') or '',
+            'tipo_lead': c.get('tipo_lead') or '', 'ficha': fichas.get(cid) or fichas.get(c.get('ghl_id') or ''),
         })
         c['info'] = info
         c['resumen_corto'] = asignacion_info.resumen_corto({'inmueble': c.get('inmueble') or ''})
