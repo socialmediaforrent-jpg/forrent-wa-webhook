@@ -618,10 +618,11 @@ body.theme-cool .bottomnav>a:active,body.theme-cool .bottomnav summary:active,bo
 a.cool-kpi:hover{transform:translateY(-1px);transition:transform .15s}
 
 body.theme-cool .embudo{max-width:560px;gap:12px}
-body.theme-cool .embudo-fase{background:#fff;border:1px solid #e6e8ee;border-left-width:4px;border-left-color:var(--fase,#E55B01);border-radius:16px;padding:12px;box-shadow:0 4px 16px rgba(17,17,17,.06)}
-body.theme-cool .embudo-fase.simple{align-items:center;gap:10px;padding:12px 12px 12px 10px;min-height:64px;border-color:#e6e8ee;border-left-width:4px;border-left-color:var(--fase)}
-body.theme-cool .embudo-fase-ico{width:40px;height:40px;border-radius:12px;background:var(--fase-soft,#fff3ea);color:var(--fase,#E55B01)}
-body.theme-cool .embudo-fase-ico .i{width:20px;height:20px}
+body.theme-cool .embudo-fase{background:#fff;border:1px solid #e6e8ee;border-left-width:4px;border-left-color:var(--fase,#E55B01);border-radius:16px;padding:10px;box-shadow:0 4px 16px rgba(17,17,17,.06);box-sizing:border-box}
+body.theme-cool .embudo-fase.simple{align-items:flex-start;gap:10px;padding:10px;min-height:0;border-color:#e6e8ee;border-left-width:4px;border-left-color:var(--fase)}
+body.theme-cool .embudo-fase-ico{width:32px;height:32px;border-radius:10px;background:var(--fase-soft,#fff3ea);color:var(--fase,#E55B01);box-sizing:border-box}
+body.theme-cool .embudo-fase-ico .i{width:16px;height:16px}
+body.theme-cool .embudo-fase.simple .embudo-n,body.theme-cool .embudo-fase.simple .embudo-flecha{align-self:center}
 body.theme-cool .embudo-fase-cab{align-items:center;padding:0 0 10px;gap:10px}
 body.theme-cool .embudo-fase-txt{flex:1;min-width:0}
 body.theme-cool .embudo-fase-tit{font-size:15px;color:#1a1c21}
@@ -640,16 +641,16 @@ body.theme-cool .embudo-tile .embudo-n{font-size:18px;justify-self:start}
 body.theme-cool .embudo-tile-lab{grid-column:1 / -1;font-size:11px;line-height:1.15;padding:0}
 body.theme-cool .embudo-fase.simple.on,body.theme-cool .embudo-tile.on{border-color:var(--naranja);box-shadow:0 0 0 1px var(--naranja)}
 
-/* Fases 2–4 del embudo: tarjeta compacta, chips en una sola fila (José, 29-nov 2026). */
-body.theme-cool .embudo-fase:not(.simple){padding:8px 10px;display:flex;flex-direction:column;gap:6px}
-body.theme-cool .embudo-fase:not(.simple) .embudo-fase-cab{padding:0;gap:8px}
-body.theme-cool .embudo-fase:not(.simple) .embudo-fase-ico{width:28px;height:28px;border-radius:8px}
-body.theme-cool .embudo-fase:not(.simple) .embudo-fase-ico .i{width:14px;height:14px}
+/* Fases 2–4 del embudo: tarjeta compacta, chips en una sola fila (José, 29-nov 2026).
+   Íconos de todas las tarjetas: misma caja 32×32, mismo glifo 16×16, misma columna y padding. */
+body.theme-cool .embudo-fase:not(.simple){padding:10px;display:flex;flex-direction:column;gap:6px}
+body.theme-cool .embudo-fase:not(.simple) .embudo-fase-cab{padding:0;gap:10px;align-items:center}
 body.theme-cool .embudo-fase:not(.simple) .embudo-fase-tit{font-size:14px}
 body.theme-cool .embudo-fase:not(.simple) .embudo-fase-sub{display:none}
 body.theme-cool .embudo-fase:not(.simple) .embudo-tiles{display:flex;gap:4px}
-body.theme-cool .embudo-fase:not(.simple) .embudo-tile{display:flex;flex:1 1 0;flex-direction:row;flex-wrap:nowrap;align-items:center;justify-content:center;gap:4px;min-width:0;min-height:0;padding:5px 6px;border-radius:999px;background:#f3f4f7;box-shadow:none}
-body.theme-cool .embudo-fase:not(.simple) .embudo-tile-ico{display:none}
+body.theme-cool .embudo-fase:not(.simple) .embudo-tile{display:flex;flex:1 1 0;flex-direction:row;flex-wrap:nowrap;align-items:center;justify-content:center;gap:3px;min-width:0;min-height:0;padding:4px 5px;border-radius:999px;background:#f3f4f7;box-shadow:none}
+body.theme-cool .embudo-fase:not(.simple) .embudo-tile-ico{display:grid;place-items:center;flex:none;width:16px;height:16px;border-radius:4px;background:#fff;justify-self:auto}
+body.theme-cool .embudo-fase:not(.simple) .embudo-tile-ico .i{width:10px;height:10px}
 body.theme-cool .embudo-fase:not(.simple) .embudo-tile .embudo-n{font-size:13px;line-height:1;justify-self:auto}
 body.theme-cool .embudo-fase:not(.simple) .embudo-tile-lab{grid-column:auto;font-size:10px;font-weight:700;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;padding:0;color:#2a2e36}
 body.theme-cool .tono-peach{--fase:#E55B01;--fase-soft:#fff1e6;background:#fff}

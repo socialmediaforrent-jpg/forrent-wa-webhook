@@ -687,6 +687,11 @@ def test_cuadros_del_embudo_compactos():
     assert 'body.theme-cool .embudo-fase:not(.simple) .embudo-tiles{display:flex' in bloque
     assert 'body.theme-cool .embudo-fase:not(.simple) .embudo-tile{display:flex' in bloque
     assert 'border-radius:999px' in bloque
-    assert 'body.theme-cool .embudo-fase:not(.simple) .embudo-tile-ico{display:none}' in bloque
+    assert 'body.theme-cool .embudo-fase:not(.simple) .embudo-tile-ico{display:grid' in bloque
+    assert 'width:16px;height:16px' in bloque
     assert 'body.theme-cool .embudo-fase:not(.simple) .embudo-fase-sub{display:none}' in bloque
     assert 'min-height:72px' not in bloque.split('/* Módulos')[0]
+    # Íconos de tarjeta unificados (32×32, glifo 16×16) para simples y compuestas.
+    assert 'body.theme-cool .embudo-fase-ico{width:32px;height:32px' in css
+    assert 'body.theme-cool .embudo-fase-ico .i{width:16px;height:16px}' in css
+    assert 'body.theme-cool .embudo-fase:not(.simple) .embudo-fase-ico{width:' not in bloque
