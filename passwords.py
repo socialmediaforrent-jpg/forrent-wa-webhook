@@ -361,8 +361,16 @@ def cuerpo_invitacion(nombre, usuario, url):
     )
 
 
+def _logo_url(url):
+    from urllib.parse import urlparse
+    u = urlparse(url or '')
+    base = f'{u.scheme}://{u.netloc}' if u.scheme == 'https' and u.netloc else 'https://online.grupoinmobiliarioforrent.com'
+    return base + '/static/logo-email.png'
+
+
 def _html_correo(titulo, parrafos, boton, url, nota):
     from html import escape as e
+    logo = _logo_url(url)
     ps = ''.join(
         f'<p style="margin:0 0 14px;font-size:15px;line-height:1.5;color:#1f2937">{p}</p>' for p in parrafos)
     return f"""<!DOCTYPE html><html lang="es"><head><meta charset="utf-8">
@@ -371,7 +379,7 @@ def _html_correo(titulo, parrafos, boton, url, nota):
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3f4f6;padding:24px 12px">
 <tr><td align="center">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border-radius:14px;overflow:hidden">
-<tr><td align="center" style="padding:26px 24px 8px"><img src="cid:logo-forrent" width="200" alt="For Rent" style="display:block;width:200px;max-width:70%;height:auto;border:0"></td></tr>
+<tr><td align="center" style="padding:26px 24px 8px"><img src="{e(logo, quote=True)}" width="200" alt="For Rent" style="display:block;width:200px;max-width:70%;height:auto;border:0"></td></tr>
 <tr><td style="padding:10px 28px 4px"><h1 style="margin:0 0 16px;font-size:21px;line-height:1.3;color:#111827">{e(titulo)}</h1>{ps}</td></tr>
 <tr><td align="center" style="padding:6px 28px 18px">
 <a href="{e(url, quote=True)}" style="display:inline-block;background:#e55b01;color:#ffffff;text-decoration:none;font-weight:bold;font-size:16px;padding:14px 26px;border-radius:10px">{e(boton)}</a>

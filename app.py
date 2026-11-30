@@ -243,6 +243,10 @@ def init_db():
     q(f"""CREATE TABLE IF NOT EXISTS email_outbox (
         id {SERIAL}, to_slug TEXT, to_addr TEXT, asunto TEXT, cuerpo TEXT, evento TEXT, estado TEXT,
         motivo TEXT, created_at TEXT NOT NULL)""")
+    try:
+        notif.init_cola(q, SERIAL)  # cola de correos que envía la caja (EMAIL_TRANSPORT=queue)
+    except Exception:
+        log.exception('notif.init_cola')
     q("""CREATE TABLE IF NOT EXISTS asignaciones_notificadas (
         asesor_slug TEXT NOT NULL, cliente_id TEXT NOT NULL, created_at TEXT NOT NULL,
         PRIMARY KEY (asesor_slug, cliente_id))""")
@@ -3371,11 +3375,13 @@ def _enviar_enlace(perfil, email, tipo):
         return notif.queue(
             q, now_iso, to_slug=slug, to_addr=email, subject=passwords.asunto_invitacion(),
             body=passwords.cuerpo_invitacion(nombre, usuario, url), html=passwords.html_invitacion(nombre, usuario, url),
-            evento='invitacion_password', cuerpo_registro=passwords.cuerpo_registro_invitacion())
+            evento='invitacion_password', cuerpo_registro=passwords.cuerpo_registro_invitacion(),
+            vence_min=passwords.INVITE_TTL_MIN)
     return notif.queue(
         q, now_iso, to_slug=slug, to_addr=email, subject=passwords.asunto_reset(),
         body=passwords.cuerpo_reset(nombre, url), html=passwords.html_reset(nombre, url),
-        evento='reset_password', cuerpo_registro=passwords.cuerpo_registro_reset())
+        evento='reset_password', cuerpo_registro=passwords.cuerpo_registro_reset(),
+        vence_min=passwords.RESET_TTL_MIN)
 
 
 @app.route('/olvide-contrasena', methods=['GET', 'POST'])
@@ -6000,6 +6006,59 @@ def revisar_asignaciones_nuevas():
             _correo(key[0], 'Tienes una nueva asignación', cuerpo, 'asignacion_nueva', estado='omitido',
                     motivo='la rutina de asignación ya envía este aviso por Gmail')
     return {'base': base, 'nuevos': nuevos}
+
+
+# --- Cola de correos que envía la caja por Gmail (EMAIL_TRANSPORT=queue). Llave PORTAL_SYNC_KEY.
+def _cola_vencer():
+    vencidos = q('SELECT id, outbox_id FROM email_cola WHERE expira_at < %s', (datetime.now(timezone.utc).isoformat(),), fetch=True) or []
+    for r in vencidos:
+        if r.get('outbox_id'):
+            q("UPDATE email_outbox SET estado=%s, motivo=%s WHERE id=%s", ('vencido', 'no se envió antes de vencer', r['outbox_id']))
+        q('DELETE FROM email_cola WHERE id=%s', (r['id'],))
+    return len(vencidos)
+
+
+@app.get('/admin/correos/cola')
+def correos_cola_listar():
+    if not os.environ.get('PORTAL_SYNC_KEY'):
+        return jsonify({'error': 'sync no configurado'}), 503
+    if not _sync_key_ok():
+        return jsonify({'error': 'forbidden'}), 403
+    vencidos = _cola_vencer()
+    rows = q('SELECT id, envio_to, asunto, cuerpo, html, evento, modo, created_at, expira_at FROM email_cola ORDER BY id ASC LIMIT 50',
+             fetch=True) or []
+    resp = jsonify({'modo': notif.mode(), 'transporte': notif.transport(),
+                    'test_to': (os.environ.get('EMAIL_TEST_TO') or '').strip(), 'vencidos': vencidos,
+                    'items': [{'id': r['id'], 'to': r['envio_to'], 'subject': r['asunto'], 'body': r['cuerpo'],
+                               'html': r['html'], 'evento': r['evento'], 'modo': r['modo'],
+                               'created_at': r['created_at'], 'expira_at': r['expira_at']} for r in rows]})
+    resp.headers['Cache-Control'] = 'no-store'
+    return resp
+
+
+@app.post('/admin/correos/cola/<int:cid>')
+def correos_cola_marcar(cid):
+    if not os.environ.get('PORTAL_SYNC_KEY'):
+        return jsonify({'error': 'sync no configurado'}), 503
+    if not _sync_key_ok():
+        return jsonify({'error': 'forbidden'}), 403
+    body = request.get_json(silent=True) or {}
+    est = (body.get('estado') or '').strip().lower()
+    if est not in ('enviado', 'error'):
+        return jsonify({'error': 'estado debe ser enviado o error'}), 400
+    rows = q('SELECT id, outbox_id, modo FROM email_cola WHERE id=%s', (cid,), fetch=True) or []
+    if not rows:
+        return jsonify({'error': 'no está en la cola'}), 404
+    r = rows[0]
+    if est == 'enviado':
+        final = 'enviado_prueba' if r.get('modo') == 'test' else 'enviado'
+        motivo = ('gmail ' + str(body.get('ref') or ''))[:120].strip()
+    else:
+        final, motivo = 'error', ('caja: ' + str(body.get('motivo') or ''))[:200]
+    if r.get('outbox_id'):
+        q('UPDATE email_outbox SET estado=%s, motivo=%s WHERE id=%s', (final, motivo, r['outbox_id']))
+    q('DELETE FROM email_cola WHERE id=%s', (cid,))  # el cuerpo (con el enlace) no se queda guardado
+    return jsonify({'ok': True, 'estado': final})
 
 
 @app.route('/admin/correos', methods=['GET', 'POST'])

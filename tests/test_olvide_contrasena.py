@@ -337,7 +337,7 @@ def test_restablecer_vuelve_al_login_con_aviso():
 
 def test_correo_html_con_logo_y_boton():
     h = passwords.html_reset('Ana Pérez', 'https://x.test/restablecer?token=abc')
-    assert 'cid:logo-forrent' in h and 'Crear contraseña nueva' in h and 'https://x.test/restablecer?token=abc' in h
+    assert 'https://x.test/static/logo-email.png' in h and 'Crear contraseña nueva' in h and 'https://x.test/restablecer?token=abc' in h
     assert passwords.asunto_reset() == 'For Rent Online · Restablecer contraseña'
     assert passwords.asunto_invitacion() == 'For Rent Online · Crea tu contraseña'
     h = passwords.html_invitacion('Ana', 'ana', 'https://x.test/r?token=z')
