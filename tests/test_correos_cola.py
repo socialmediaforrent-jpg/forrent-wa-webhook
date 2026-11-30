@@ -16,6 +16,7 @@ def entorno(monkeypatch):
     monkeypatch.setenv('EMAIL_TEST_TO', 'buzon-prueba@example.com')
     monkeypatch.setenv('PORTAL_SYNC_KEY', KEY)
     monkeypatch.setattr(notif, '_smtp_send', lambda *a, **k: (_ for _ in ()).throw(AssertionError('no SMTP')))
+    notif.init_cola(appmod.q, appmod.SERIAL)
     appmod.q('DELETE FROM email_cola')
     appmod.q('DELETE FROM login_fails')
     yield
@@ -69,3 +70,45 @@ def test_modo_smtp_con_cola_guarda_destinatario_real(monkeypatch):
     notif.queue(appmod.q, appmod.now_iso, to_slug='ana', to_addr='ana@example.com', subject='s', body='b', evento='y')
     d = appmod.app.test_client().get('/admin/correos/cola', headers=H()).get_json()
     assert d['items'][-1]['to'] == 'ana@example.com' and d['items'][-1]['modo'] == 'smtp'
+
+
+
+def test_dos_pulls_reservan_una_sola_vez():
+    notif.queue(appmod.q, appmod.now_iso, to_slug='ana', to_addr='ana@example.com',
+                subject='s', body='https://x.test/restablecer?token=abc', evento='invitacion_password')
+    c = appmod.app.test_client()
+    d1 = c.get('/admin/correos/cola', headers=H()).get_json()
+    d2 = c.get('/admin/correos/cola', headers=H()).get_json()
+    assert len(d1['items']) == 1 and d1['reserva_id']
+    assert d2['items'] == []
+    assert d1['peek'] is False
+
+
+def test_peek_no_reserva():
+    notif.queue(appmod.q, appmod.now_iso, to_slug='ana', to_addr='ana@example.com',
+                subject='s', body='b', evento='invitacion_password')
+    c = appmod.app.test_client()
+    d1 = c.get('/admin/correos/cola?peek=1', headers=H()).get_json()
+    d2 = c.get('/admin/correos/cola?peek=1', headers=H()).get_json()
+    assert d1['peek'] is True and len(d1['items']) == 1
+    assert len(d2['items']) == 1
+    d3 = c.get('/admin/correos/cola', headers=H()).get_json()
+    assert len(d3['items']) == 1 and not d3['peek']
+    d4 = c.get('/admin/correos/cola', headers=H()).get_json()
+    assert d4['items'] == []
+
+
+def test_invitar_en_cola_aviso_exito(monkeypatch):
+    from test_olvide_contrasena import csrf_jose, ADM, entra
+    monkeypatch.setattr(appmod, '_email_reset_de', lambda slug: 'prueba@example.com')
+    c = appmod.app.test_client()
+    _, r = entra(ADM, 'clave-jose', client=c)
+    assert r.status_code == 302
+    r = c.post('/admin/invitar', data={'csrf': csrf_jose(c), 'asesora': 'ana'})
+    assert r.status_code == 302
+    assert r.headers['Location'].endswith('/perfil?inv=cola')
+    r = c.get('/perfil?inv=cola')
+    texto = r.get_data(as_text=True)
+    assert 'Invitación en cola, sale en los próximos minutos' in texto
+    assert 'No se pudo enviar la invitación' not in texto
+    assert 'alert ok' in texto or 'class="alert ok"' in texto

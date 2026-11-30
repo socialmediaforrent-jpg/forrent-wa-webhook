@@ -30,6 +30,9 @@ MSG_GENERICO = (
     'Revisa tu bandeja y el correo no deseado.'
 )
 MSG_ENLACE_INVALIDO = 'Este enlace ya no es válido. Solicita uno nuevo.'
+MSG_ENLACE_INCOMPLETO = (
+    'El enlace está incompleto. Abre el correo y pulsa el botón naranja "Crear mi contraseña".'
+)
 
 
 def now_utc():
@@ -385,7 +388,7 @@ def _html_correo(titulo, parrafos, boton, url, nota):
 <a href="{e(url, quote=True)}" style="display:inline-block;background:#e55b01;color:#ffffff;text-decoration:none;font-weight:bold;font-size:16px;padding:14px 26px;border-radius:10px">{e(boton)}</a>
 </td></tr>
 <tr><td style="padding:0 28px 22px"><p style="margin:0 0 10px;font-size:13px;line-height:1.5;color:#6b7280">{nota}</p>
-<p style="margin:0;font-size:12px;line-height:1.5;color:#9ca3af;word-break:break-all">Si el botón no abre, copia este enlace en tu navegador:<br>{e(url)}</p></td></tr>
+<p style="margin:0;font-size:12px;line-height:1.5;color:#9ca3af;word-break:break-all">Si el botón no abre, copia este enlace en tu navegador:<br><a href="{e(url, quote=True)}" style="color:#6b7280;text-decoration:underline;word-break:break-all">{e(url)}</a></p></td></tr>
 <tr><td style="background:#111827;padding:14px 28px;text-align:center;font-size:12px;color:#d1d5db">Grupo Inmobiliario For Rent · For Rent Online</td></tr>
 </table></td></tr></table></body></html>"""
 

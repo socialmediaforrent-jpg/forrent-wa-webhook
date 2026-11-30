@@ -32,10 +32,43 @@ def transport():
 COLA_VENCE_MIN_DEFAULT = 7 * 24 * 60
 
 
+COLA_RESERVA_MIN = 10
+
+
 def init_cola(q, serial):
     q(f"""CREATE TABLE IF NOT EXISTS email_cola (
         id {serial}, outbox_id INTEGER, envio_to TEXT NOT NULL, asunto TEXT, cuerpo TEXT, html TEXT,
-        evento TEXT, modo TEXT, created_at TEXT NOT NULL, expira_at TEXT NOT NULL)""")
+        evento TEXT, modo TEXT, created_at TEXT NOT NULL, expira_at TEXT NOT NULL,
+        reservado_at TEXT, reserva_id TEXT)""")
+    for col, typ in (('reservado_at', 'TEXT'), ('reserva_id', 'TEXT')):
+        try:
+            q(f'ALTER TABLE email_cola ADD COLUMN IF NOT EXISTS {col} {typ}')
+        except Exception:
+            try:
+                q(f'ALTER TABLE email_cola ADD COLUMN {col} {typ}')
+            except Exception:
+                pass
+
+
+def reserva_corte():
+    from datetime import datetime, timedelta, timezone
+    return (datetime.now(timezone.utc) - timedelta(minutes=COLA_RESERVA_MIN)).isoformat()
+
+
+def reservar_lote(q):
+    """Reserva atómicamente los ítems libres o con reserva vencida. Devuelve (reserva_id, filas)."""
+    import secrets
+    from datetime import datetime, timezone
+    rid = secrets.token_hex(16)
+    ahora = datetime.now(timezone.utc).isoformat()
+    q('UPDATE email_cola SET reservado_at=%s, reserva_id=%s WHERE reservado_at IS NULL OR reservado_at < %s',
+      (ahora, rid, reserva_corte()))
+    rows = q(
+        'SELECT id, outbox_id, envio_to, asunto, cuerpo, html, evento, modo, created_at, expira_at, reservado_at, reserva_id '
+        'FROM email_cola WHERE reserva_id=%s ORDER BY id ASC LIMIT 50',
+        (rid,), fetch=True,
+    ) or []
+    return rid, rows
 
 
 def _insert_outbox(q, vals):

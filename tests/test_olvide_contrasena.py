@@ -394,3 +394,21 @@ def test_enlace_usa_host_permitido_no_el_host_del_cliente():
         assert 'evil' not in appmod._origen_reset()
     with appmod.app.test_request_context('/olvide-contrasena', base_url='https://online.grupoinmobiliarioforrent.com'):
         assert appmod._origen_reset() == 'https://online.grupoinmobiliarioforrent.com'
+
+
+def test_restablecer_sin_token_mensaje_incompleto():
+    r = appmod.app.test_client().get('/restablecer')
+    texto = r.get_data(as_text=True)
+    assert r.status_code == 400
+    assert 'El enlace está incompleto.' in texto
+    assert 'Crear mi contraseña' in texto
+    assert passwords.MSG_ENLACE_INVALIDO not in texto
+    assert 'El enlace no llegó completo.' in texto
+
+
+def test_correo_html_enlace_respaldo_es_ancla():
+    url = 'https://x.test/restablecer?token=abc'
+    for h in (passwords.html_reset('Ana Pérez', url), passwords.html_invitacion('Ana', 'ana', url)):
+        assert f'<a href="{url}"' in h
+        assert f'copia este enlace en tu navegador:<br><a href="{url}"' in h
+        assert h.count(f'href="{url}"') >= 2

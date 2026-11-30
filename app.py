@@ -3419,11 +3419,15 @@ def olvide_contrasena():
 @app.route('/restablecer', methods=['GET', 'POST'])
 def restablecer():
     raw = (request.values.get('token') or '').strip()
+    if not raw:
+        return _panel_headers(make_response(render_template(
+            'restablecer.html', invalido=True, incompleto=True, invitacion=False, nombre='',
+            error=passwords.MSG_ENLACE_INCOMPLETO, token=''), 400))
     row = passwords.buscar_token(q, raw)
     perfil = portal_lib.perfil_conocido(row['user_slug']) if row else None
     if not passwords.token_vigente(row) or not perfil:
         return _panel_headers(make_response(render_template(
-            'restablecer.html', invalido=True, invitacion=False, nombre='',
+            'restablecer.html', invalido=True, incompleto=False, invitacion=False, nombre='',
             error=passwords.MSG_ENLACE_INVALIDO, token=''), 400))
     invitacion = (row.get('tipo') or '') == passwords.TIPO_INVITE
     error, status = '', 200
@@ -3433,7 +3437,7 @@ def restablecer():
             status = 400
         elif not passwords.consumir_token(q, row):
             return _panel_headers(make_response(render_template(
-                'restablecer.html', invalido=True, invitacion=False, nombre='',
+                'restablecer.html', invalido=True, incompleto=False, invitacion=False, nombre='',
                 error=passwords.MSG_ENLACE_INVALIDO, token=''), 400))
         else:
             passwords.guardar_password(q, row['user_slug'], request.form.get('password') or '')
@@ -3443,7 +3447,7 @@ def restablecer():
             return redirect('/login?clave=' + ('creada' if invitacion else '1'))
     nombre = (perfil.get('name') or '').split(' ')[0]
     return _panel_headers(make_response(render_template(
-        'restablecer.html', invalido=False, invitacion=invitacion, nombre=nombre, error=error, token=raw), status))
+        'restablecer.html', invalido=False, incompleto=False, invitacion=invitacion, nombre=nombre, error=error, token=raw), status))
 
 
 @app.route('/cambiar-contrasena', methods=['GET', 'POST'])
@@ -4423,7 +4427,8 @@ def admin_invitar():
         return redirect('/perfil?inv=sin_correo')
     estado = _enviar_enlace(perfil, email, passwords.TIPO_INVITE)
     log.info('invite user=%s estado=%s by=%s', slug, estado, g.real_user['user'])
-    clave = {'enviado': 'ok', 'enviado_prueba': 'prueba', 'registrado': 'log'}.get(estado, 'error')
+    clave = {'enviado': 'ok', 'enviado_prueba': 'prueba', 'registrado': 'log',
+             'pendiente': 'cola', 'pendiente_prueba': 'cola'}.get(estado, 'error')
     return redirect('/perfil?inv=' + clave)
 
 
@@ -4443,6 +4448,7 @@ def perfil():
                           'invitada': _ultima_invitacion(a['user'])})
         aviso = {'ok': 'Invitación enviada.', 'prueba': 'Invitación enviada a la dirección de prueba (modo test).',
                  'log': 'Invitación registrada (modo log: no se envió ningún correo).',
+                 'cola': 'Invitación en cola, sale en los próximos minutos',
                  'sin_correo': 'Esa asesora no tiene correo registrado.', 'error': 'No se pudo enviar la invitación.'
                  }.get(request.args.get('inv') or '', '')
         return _hdr(render_template('perfiles_admin.html', filas=filas, aviso=aviso, modo=notif.mode(),
@@ -6018,6 +6024,12 @@ def _cola_vencer():
     return len(vencidos)
 
 
+def _cola_item(r):
+    return {'id': r['id'], 'to': r['envio_to'], 'subject': r['asunto'], 'body': r['cuerpo'],
+            'html': r['html'], 'evento': r['evento'], 'modo': r['modo'],
+            'created_at': r['created_at'], 'expira_at': r['expira_at']}
+
+
 @app.get('/admin/correos/cola')
 def correos_cola_listar():
     if not os.environ.get('PORTAL_SYNC_KEY'):
@@ -6025,13 +6037,17 @@ def correos_cola_listar():
     if not _sync_key_ok():
         return jsonify({'error': 'forbidden'}), 403
     vencidos = _cola_vencer()
-    rows = q('SELECT id, envio_to, asunto, cuerpo, html, evento, modo, created_at, expira_at FROM email_cola ORDER BY id ASC LIMIT 50',
-             fetch=True) or []
+    peek = (request.args.get('peek') or '').strip() in ('1', 'true', 'si')
+    if peek:
+        rows = q('SELECT id, envio_to, asunto, cuerpo, html, evento, modo, created_at, expira_at FROM email_cola ORDER BY id ASC LIMIT 50',
+                 fetch=True) or []
+        reserva_id = None
+    else:
+        reserva_id, rows = notif.reservar_lote(q)
     resp = jsonify({'modo': notif.mode(), 'transporte': notif.transport(),
                     'test_to': (os.environ.get('EMAIL_TEST_TO') or '').strip(), 'vencidos': vencidos,
-                    'items': [{'id': r['id'], 'to': r['envio_to'], 'subject': r['asunto'], 'body': r['cuerpo'],
-                               'html': r['html'], 'evento': r['evento'], 'modo': r['modo'],
-                               'created_at': r['created_at'], 'expira_at': r['expira_at']} for r in rows]})
+                    'peek': peek, 'reserva_id': reserva_id,
+                    'items': [_cola_item(r) for r in rows]})
     resp.headers['Cache-Control'] = 'no-store'
     return resp
 
