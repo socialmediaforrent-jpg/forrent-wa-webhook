@@ -42,21 +42,32 @@
         <span class="embudo-flecha" aria-hidden="true">{{ icon('chev') }}</span>
       </a>
     {% else %}
-    <section class="embudo-fase tono-{{ f.tono }}" id="fase-{{ f.id }}">
+    {# Etiquetas cortas en los chips; el nombre completo queda en title y aria-label. #}
+    {% set lab_corto = {
+      'contactado': 'Contactado',
+      'busqueda': 'Búsqueda',
+      'agendado': 'Visitado',
+      'oferta': 'Oferta',
+      'oferta_aceptada': 'Aceptada',
+      'reserva_agendada': 'Agendada',
+      'reserva_firmada': 'Firmada',
+      'registrado': 'Registrado',
+      'entregado': 'Entregado',
+    } %}
+    <section class="embudo-fase embudo-fase-compuesta tono-{{ f.tono }}" id="fase-{{ f.id }}">
       <header class="embudo-fase-cab">
         <span class="embudo-fase-ico" aria-hidden="true">{{ icon(f.icono) }}</span>
         <span class="embudo-fase-txt">
           <span class="embudo-fase-tit"><b>{% if f.n %}{{ f.n }}. {% endif %}{{ f.titulo }}</b></span>
-          {% if f.subtitulo %}<span class="embudo-fase-sub">{{ f.subtitulo }}</span>{% endif %}
         </span>
         <span class="embudo-flecha" aria-hidden="true">{{ icon('chev') }}</span>
       </header>
       <div class="embudo-tiles">
         {% for t in f.tiles %}
-        <a class="embudo-tile{% if tile and tile.id==t.id %} on{% endif %}" href="{{ base }}?e={{ t.id }}" data-embudo-tile="{{ t.id }}" aria-controls="lista-{{ t.id }}" aria-expanded="{{ 'true' if tile and tile.id==t.id else 'false' }}">
+        <a class="embudo-tile{% if tile and tile.id==t.id %} on{% endif %}" href="{{ base }}?e={{ t.id }}" data-embudo-tile="{{ t.id }}" aria-controls="lista-{{ t.id }}" aria-expanded="{{ 'true' if tile and tile.id==t.id else 'false' }}" title="{{ t.label }}" aria-label="{{ t.n }} {{ t.label }}">
           <span class="embudo-tile-ico ico-{{ t.id }}" aria-hidden="true">{{ icon(t.icono) }}</span>
           <span class="embudo-n">{{ t.n }}</span>
-          <span class="embudo-tile-lab">{{ t.label|replace("/", "/​") }}</span>
+          <span class="embudo-tile-lab">{{ lab_corto.get(t.id, t.label) }}</span>
         </a>
         {% endfor %}
       </div>
