@@ -4608,6 +4608,85 @@ def _clientes_avanzados(slugs):
     return out
 
 
+
+def _ofertas_unificadas(regs, de_estatus):
+    """Una fila por cliente: si hay oferta registrada se usa ese dato y el estatus
+    queda como etiqueta; si solo hay estatus, aparece una vez como «sin registrar»."""
+    by_id, by_nom = {}, {}
+    for c in de_estatus or []:
+        cid = str(c.get('id') or '').strip()
+        k = _nombre_clave(c.get('nombre'))
+        if cid:
+            by_id[cid] = c
+        if k:
+            by_nom[k] = c
+
+    def _match_status(cid, k):
+        return (cid and by_id.get(cid)) or (k and by_nom.get(k)) or None
+
+    filas, seen = [], set()
+    used = set()
+
+    def _mark(cid, k):
+        if cid:
+            seen.add(('id', cid))
+            used.add(('id', cid))
+        if k:
+            seen.add(('nom', k))
+            used.add(('nom', k))
+
+    def _already(cid, k):
+        return (cid and ('id', cid) in seen) or (k and ('nom', k) in seen)
+
+    for r in regs or []:
+        cid = str(r.get('cliente_id') or '').strip()
+        k = _nombre_clave(r.get('cliente'))
+        if _already(cid, k):
+            for f in filas:
+                fc, fk = str(f.get('cliente_id') or '').strip(), _nombre_clave(f.get('cliente'))
+                if (cid and fc == cid) or (k and fk == k):
+                    f.setdefault('otras', []).append(r)
+                    break
+            continue
+        row = dict(r)
+        row['origen'] = 'registrada'
+        row.setdefault('otras', [])
+        st = _match_status(cid, k)
+        if st:
+            row['estatus_cli'] = st.get('estatus') or ''
+            if not row.get('cliente_id'):
+                row['cliente_id'] = str(st.get('id') or '')
+            _mark(str(st.get('id') or '').strip() or cid, _nombre_clave(st.get('nombre')) or k)
+        else:
+            _mark(cid, k)
+        filas.append(row)
+
+    solo = []
+    for c in de_estatus or []:
+        cid = str(c.get('id') or '').strip()
+        k = _nombre_clave(c.get('nombre'))
+        if _already(cid, k):
+            continue
+        _mark(cid, k)
+        solo.append({
+            'origen': 'sin_registrar',
+            'cliente': c.get('nombre') or 'Cliente',
+            'cliente_id': cid,
+            'inmueble': c.get('inmueble') or '',
+            'monto': '',
+            'fecha': '',
+            'nota': '',
+            'n_adjuntos': 0,
+            'tipo': '',
+            'estatus_cli': c.get('estatus') or '',
+            'asesor_nombre': '',
+            'asesor_slug': '',
+            'id': None,
+            'otras': [],
+        })
+    return filas + solo
+
+
 def _oferta_avanzada(reg, avanz):
     return (reg.get('asesor_slug') or '', _nombre_clave(reg.get('cliente'))) in avanz
 
@@ -4737,9 +4816,13 @@ def ofertas():
     por_nombre = {_nombre_clave(c.get('nombre')): c.get('id') for c in cli if c.get('id')}
     for r in regs:
         r['cliente_id'] = por_nombre.get(_nombre_clave(r.get('cliente'))) or ''
-    return _hdr(render_template('ofertas.html', t=t, regs=regs, de_estatus=de_estatus, act=_fecha_corta(act), err=err,
+    filas = _ofertas_unificadas(regs, de_estatus)
+    pref_cli = _txt(request.args, 'cliente', 120) if request.method == 'GET' else ''
+    abrir_reg = bool(err or request.args.get('registrar') or pref_cli)
+    return _hdr(render_template('ofertas.html', t=t, filas=filas, act=_fecha_corta(act), err=err,
                                 ok='Oferta registrada.' if request.args.get('ok') == '1' else '', csrf=portal_lib.csrf_token(u),
-                                puede=u['role'] != 'admin', ver_asesor=ver_asesor), 400 if err else 200)
+                                puede=u['role'] != 'admin', ver_asesor=ver_asesor,
+                                pref_cli=pref_cli, abrir_reg=abrir_reg), 400 if err else 200)
 
 
 @app.get('/ofertas/<int:oid>')
