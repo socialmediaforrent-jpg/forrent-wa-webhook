@@ -25,10 +25,12 @@ def test_mis_clientes_tiene_estilo_cool(monkeypatch):
     assert 'logo-blanco.webp' not in html
     assert 'Hola, Ana · Líder comercial' in html
     assert '>Mis Clientes</h1>' in html
-    assert 'Embudo comercial de tus asignaciones' in html
+    assert 'Embudo comercial de tus asignaciones' not in html
+    assert 'class="cool-sub"' not in html
     assert 'class="cool-kpis"' in html
     assert 'Nuevas Asignaciones' in html
-    assert 'Clientes sin estatus' in html
+    assert 'Sin estatus' in html
+    assert 'Clientes sin estatus' not in html
     assert 'cool-kpi kpi-proceso' in html
     assert 'cool-kpi kpi-neg' in html
     assert 'class="cool-kpi-n">' in html

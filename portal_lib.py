@@ -18,7 +18,7 @@ ESTATUS_OPCIONES = [
 
 # Fases del pipeline (solo agrupan; no cambian los valores de estatus).
 FASE_DEFS = [
-    ('f1', 'Fase 1 · Asignación y contacto', ('Nuevas Asignaciones', 'Clientes sin estatus', 'Contactado')),
+    ('f1', 'Fase 1 · Asignación y contacto', ('Nuevas Asignaciones', 'Sin estatus', 'Contactado')),
     ('f2', 'Fase 2 · Búsqueda / En proceso', ('Buscando', 'Esperando', 'En espera', 'En proceso')),
     ('f3', 'Fase 3 · Visitas', ('Visita agendada', 'Visita realizada')),
     ('f4', 'Fase 4 · Negociación', ('Oferta realizada', 'Oferta aceptada', 'Reserva agendada')),
@@ -119,7 +119,7 @@ def fase_de(estado='', situacion='', estatus='', tg='', asignado_at='', now=None
         dest = destino_sin_avance(asignado_at, now=now)
         if dest == 'nuevas':
             return 'f1', 'Nuevas Asignaciones'
-        return 'f1', 'Clientes sin estatus'
+        return 'f1', 'Sin estatus'
     if si in _FASE_KEY:
         return _FASE_KEY[si], si
     if e in _FASE_KEY:
@@ -232,11 +232,11 @@ ASIGNACIONES_EMBUDO = (
         ),
     },
     {
-        'id': 'sin_estatus', 'n': None, 'titulo': 'Clientes sin estatus', 'tono': 'sand',
+        'id': 'sin_estatus', 'n': None, 'titulo': 'Sin estatus', 'tono': 'sand',
         'icono': 'clipboard', 'simple': True,
         'subtitulo': 'Más de 24 horas sin un avance',
         'tiles': (
-            {'id': 'sin_estatus', 'label': 'Clientes sin estatus', 'icono': 'clipboard',
+            {'id': 'sin_estatus', 'label': 'Sin estatus', 'icono': 'clipboard',
              'estatus': ('Sin estatus',)},
         ),
     },
@@ -367,7 +367,7 @@ def resumen_asignaciones(clientes, *, now=None):
 # Nuevas / Sin estatus / Contactado conservan el nombre de Mis Asignaciones.
 _LISTA_CLIENTES_GRUPOS = (
     ('nuevas', 'Nuevas Asignaciones', ('nuevas',)),
-    ('sin_estatus', 'Clientes sin estatus', ('sin_estatus',)),
+    ('sin_estatus', 'Sin estatus', ('sin_estatus',)),
     ('contactado', 'Contactado', ('contactado',)),
     ('f2', 'Búsqueda / En proceso', ('busqueda',)),
     ('f3', 'Visitas', ('agendado',)),

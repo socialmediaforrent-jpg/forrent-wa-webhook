@@ -14,7 +14,7 @@
       <span class="cool-kpi-n">{{ ns.nuevas }}</span>
     </a>
     <a class="cool-kpi kpi-sin" href="{{ base }}?e=sin_estatus"{% if interactivo %} data-embudo-kpi="sin_estatus"{% endif %}>
-      <span class="cool-kpi-lab">Clientes sin estatus</span>
+      <span class="cool-kpi-lab">Sin estatus</span>
       <span class="cool-kpi-n">{{ ns.sin }}</span>
     </a>
     <a class="cool-kpi kpi-proceso" href="{{ base }}#fase-proceso"{% if interactivo %} data-embudo-kpi="proceso"{% endif %}>
@@ -35,7 +35,7 @@
       <a class="embudo-fase tono-{{ f.tono }} simple{% if tile and tile.id==t.id %} on{% endif %}" href="{{ base }}?e={{ t.id }}" data-embudo-tile="{{ t.id }}" aria-controls="lista-{{ t.id }}" aria-expanded="{{ 'true' if tile and tile.id==t.id else 'false' }}">
         <span class="embudo-fase-ico" aria-hidden="true">{{ icon(f.icono) }}</span>
         <span class="embudo-fase-txt">
-          <span class="embudo-fase-tit"><b>{% if f.n %}{{ f.n }}. {% endif %}{{ f.titulo }}</b></span>
+          <span class="embudo-fase-tit"><b>{{ f.titulo }}</b></span>
           {% if f.subtitulo %}<span class="embudo-fase-sub">{{ f.subtitulo }}</span>{% endif %}
         </span>
         <span class="embudo-n">{{ t.n }}</span>
@@ -58,7 +58,7 @@
       <header class="embudo-fase-cab">
         <span class="embudo-fase-ico" aria-hidden="true">{{ icon(f.icono) }}</span>
         <span class="embudo-fase-txt">
-          <span class="embudo-fase-tit"><b>{% if f.n %}{{ f.n }}. {% endif %}{{ f.titulo }}</b></span>
+          <span class="embudo-fase-tit"><b>{{ f.titulo }}</b></span>
         </span>
         <span class="embudo-flecha" aria-hidden="true">{{ icon('chev') }}</span>
       </header>

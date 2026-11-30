@@ -235,8 +235,8 @@ def test_vista_tiene_fases_del_mockup(monkeypatch):
     _carga(monkeypatch)
     html = cliente('jose').get('/mis-clientes').get_data(as_text=True)
     plano = html.replace('\u200b', '')
-    for texto in ('1. Nuevas Asignaciones', 'Clientes sin estatus', '2. En Proceso', '3. En Negociación',
-                  '4. Entrega de Inmueble', 'Perdidos', 'Contactado', 'En Búsqueda/Esperando', 'Agendado/Visitado',
+    for texto in ('Nuevas Asignaciones', 'Sin estatus', 'En Proceso', 'En Negociación',
+                  'Entrega de Inmueble', 'Perdidos', 'Contactado', 'En Búsqueda/Esperando', 'Agendado/Visitado',
                   'Oferta enviada/recibida', 'Oferta aceptada', 'Reserva agendada',
                   'Reserva Firmada', 'Inmueble Registrado/Notariado', 'Inmueble Entregado'):
         assert texto in plano, texto
@@ -324,8 +324,10 @@ def test_sin_estatus_y_perdidos_segun_datos(monkeypatch):
     assert portal_lib.tile_de_asignacion('En proceso', 'Buscando', 'Buscando') == 'busqueda'
     html = cliente('jose').get('/mis-clientes').get_data(as_text=True)
     bloque = html[html.find('class="embudo"'):]
-    assert bloque.find('1. Nuevas Asignaciones') < bloque.find('Clientes sin estatus') < bloque.find('2. En Proceso')
-    assert bloque.find('4. Entrega de Inmueble') < bloque.find('Perdidos')
+    assert bloque.find('Nuevas Asignaciones') < bloque.find('Sin estatus') < bloque.find('En Proceso')
+    assert bloque.find('Entrega de Inmueble') < bloque.find('Perdidos')
+    for prefijo in ('1. Nuevas', '2. En Proceso', '3. En Negociación', '4. Entrega'):
+        assert prefijo not in bloque, prefijo
     perd = _lista_visible(cliente('jose').get('/mis-clientes?e=perdidos').get_data(as_text=True))
     assert 'Perdida Ana' in perd
     assert 'Busca Ana' not in perd
@@ -396,7 +398,8 @@ def test_mis_clientes_sin_tableros_y_con_info(monkeypatch):
     assert tit < h1 < info
     # Mis Asignaciones no se toca.
     asig = cliente('jose').get('/mis-clientes').get_data(as_text=True)
-    assert 'class="embudo"' in asig and '1. Nuevas Asignaciones' in asig
+    assert 'class="embudo"' in asig and 'Nuevas Asignaciones' in asig
+    assert '1. Nuevas Asignaciones' not in asig
 
 
 
@@ -480,7 +483,7 @@ def test_regla_24h():
     f1 = next(g for g in f['grupos'] if g['id'] == 'f1')
     des = dict(f1['desglose'])
     assert des.get('Nuevas Asignaciones') == 2
-    assert des.get('Clientes sin estatus') == 3
+    assert des.get('Sin estatus') == 3
     assert des.get('Contactado') == 1
     assert f1['total'] == 6
 
