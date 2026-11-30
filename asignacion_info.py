@@ -664,14 +664,14 @@ def aplicar_ficha(info, ficha):
                    'email': im.get('email') or '', 'oficina': im.get('oficina_nombre') or '',
                    'oficina_telefono': im.get('oficina_telefono') or '', 'oficina_email': im.get('oficina_email') or '',
                    'solo_asesor': True}
-            if _parece(cap['oficina'], cap['nombre']) and cap['oficina_telefono'] in ('', cap['telefono']):
+            if cap['oficina_telefono'] in ('', cap['telefono']) and cap['oficina_email'] in ('', cap['email']):
                 cap['oficina'] = cap['oficina_telefono'] = cap['oficina_email'] = ''
         previo = next((p for p in info.get('inmuebles') or [] if any(c['label'] == cod for c in p.get('codigos') or [])), {})
         fin.append({
             'titulo': im.get('titulo') or previo.get('titulo') or im.get('zona') or 'Inmueble',
             'codigos': [{'fuente': cod.split()[0].lower(), 'label': cod, 'codigo': cod.split()[-1]}],
             'zona': im.get('zona') or '', 'hab': im.get('hab') or previo.get('hab') or '',
-            'm2': im.get('m2') or previo.get('m2') or '', 'precio': im.get('precio') or previo.get('precio') or '',
+            'm2': im.get('m2') or previo.get('m2') or '', 'precio': previo.get('precio') or im.get('precio') or '',
             'banos': previo.get('banos') or '', 'puesto': previo.get('puesto') or '', 'estado': '',
             'badges': ['NO ofrecer'] if (im.get('no_ofrecer') or 'NO ofrecer' in (previo.get('badges') or [])) else [],
             'captador': cap or previo.get('captador'), 'links': links or previo.get('links') or [],
