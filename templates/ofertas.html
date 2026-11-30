@@ -51,7 +51,6 @@
 {% endmacro %}
 
 <h1 class="page">Ofertas</h1>
-<p class="lead">Una sola lista: lo que registraste tú{% if t in ('realizada', 'todas') %} y los clientes con estatus de oferta en la copia del {{ act }}{% endif %}. Si ya hay un registro, el estatus del cliente queda como etiqueta. No se calculan montos. Toca una fila para ver el detalle.</p>
 <nav class="tabs"><a href="/ofertas?t=recibidas" class="{{ 'on' if t=='recibida' else '' }}">Recibidas</a><a href="/ofertas?t=enviadas" class="{{ 'on' if t=='realizada' else '' }}">Enviadas</a><a href="/ofertas?t=todas" class="{{ 'on' if t=='todas' else '' }}">Todas</a></nav>
 {% if ok %}<p class="alert ok">{{ ok }}</p>{% endif %}
 {% if err %}<p class="alert err">{{ err }}</p>{% endif %}
