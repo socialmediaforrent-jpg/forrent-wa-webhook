@@ -1,0 +1,4 @@
+{# Clientes nuevos en espera (visibilidad.py): solo el conteo, nunca datos del cliente. #}
+{% if nuevos_ocultos %}
+<div class="alert nuevos-ocultos" role="status">{{ nuevos_ocultos.texto }} <a href="{{ nuevos_ocultos.href }}"><b>Ver mis pendientes</b></a></div>
+{% endif %}

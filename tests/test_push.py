@@ -84,8 +84,10 @@ def test_primera_pasada_solo_marca_base_y_luego_avisa_lo_nuevo(monkeypatch):
     lista.append({'id': 'c3', 'asesor': 'ana', 'nombre': 'María Pérez'})
     r = push.revisar_asignaciones(appmod.q, lista)
     assert (r['base'], r['nuevos'], r['enviados'], r['codigos']) == (False, 1, 1, [201])
-    assert enviados[0]['body'] == 'Nuevo cliente asignado: María Pérez'
-    assert enviados[0]['url'] == '/mis-clientes?abrir=c3'
+    # 2-dic-2026: el aviso no lleva el nombre del cliente ni abre su ficha.
+    assert enviados[0]['body'] == 'Tienes un cliente nuevo. Entra a For Rent Online.'
+    assert 'María' not in json.dumps(enviados[0], ensure_ascii=False)
+    assert enviados[0]['url'] == '/mis-clientes'
     # No se repite.
     assert push.revisar_asignaciones(appmod.q, lista)['nuevos'] == 0 and len(enviados) == 1
 

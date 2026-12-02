@@ -27,6 +27,7 @@
   <div id="cli-info" class="asig-info-pop" popover>
     Embudo comercial de los clientes asignados desde el 31 oct 2026 (reel 19 alquileres). Los anteriores se conservan en el registro, pero no aparecen aquí. Nuevas Asignaciones son las de hace menos de 24 horas, contadas desde la fecha y hora de asignación, que todavía no tienen avance. Sin estatus son las que ya cumplen 24 horas (o no tienen fecha) y siguen sin avance. Un avance es un estatus real: Contactado, Buscando, Esperando, Agendado, etc. ASIGNADO, No contactado o el campo vacío no cuentan como avance. También aparecen tus clientes propios. Toca una baldosa para ver su lista; tócala otra vez para volver a todas. {{ n_clientes }} en total. Actualizado: {{ cli_fecha }}.
   </div>
+  {% include '_nuevos_ocultos.html' %}
   {% if flash_ok %}<div class="alert ok">{{ flash_ok }}</div>{% endif %}
   {% if flash_err %}<div class="alert err">{{ flash_err }}</div>{% endif %}
   {% if puede_agregar %}
