@@ -485,6 +485,8 @@ def _build_local():
 
 APP_BUILD = (os.environ.get('RENDER_GIT_COMMIT') or '').strip()[:12] or _build_local()
 app.jinja_env.globals['app_build'] = APP_BUILD
+app.jinja_env.filters['por_asesor'] = portal_lib.agrupar_por_asesor
+app.jinja_env.globals['por_asesor_tiles'] = portal_lib.BALDOSAS_POR_ASESOR
 
 
 @app.get('/app-build')

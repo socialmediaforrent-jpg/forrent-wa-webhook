@@ -61,7 +61,24 @@
   <section class="dash-sec embudo-lista" id="lista-{{ t.id }}" data-embudo-lista="{{ t.id }}" data-n="{{ t.n }}" {% if not tile or tile.id != t.id %}hidden{% endif %}>
     <h2>{{ t.label }} <span class="muted">({{ t.n }})</span></h2>
     <p class="lead" style="margin-bottom:10px"><a href="{{ cli_base }}" data-embudo-volver>Volver</a></p>
+    {% if mostrar_asesor and t.id in por_asesor_tiles and t.clientes %}
+    {# Agrupada por asesor (José, 2-dic-2026): asesores A–Z, y dentro de cada uno el más antiguo sin avance primero. #}
+    {% set grupos = t.clientes|por_asesor %}
+    <nav class="cli-resumen-asesor" aria-label="Clientes por asesor">
+      <p class="cli-resumen-tit">Por asesor <span class="muted">· total {{ t.n }}</span></p>
+      <ul class="cli-chips">
+      {% for g in grupos|sort(attribute='n', reverse=true) %}
+        <li><a class="cli-chip" href="#{{ t.id }}-asesor-{{ g.idx }}" data-asesor-chip="{{ g.asesor }}"><span class="cli-chip-nom">{{ g.asesor }}</span> <b>{{ g.n }}</b></a></li>
+      {% endfor %}
+      </ul>
+    </nav>
+    {% for g in grupos %}
+    <h3 class="cli-grupo-asesor" id="{{ t.id }}-asesor-{{ g.idx }}" data-asesor-grupo="{{ g.asesor }}">{{ g.asesor }} <span class="muted">({{ g.n }})</span></h3>
+    {{ cli_table(g.clientes, csrf, estatus_opciones, 'No hay clientes en este estatus.', mostrar_asesor=mostrar_asesor, sid='cli-' ~ t.id ~ '-g' ~ g.idx, volver=volver_ficha, motivos=motivos, modo_prueba=modo_prueba) }}
+    {% endfor %}
+    {% else %}
     {{ cli_table(t.clientes, csrf, estatus_opciones, 'No hay clientes en este estatus.', mostrar_asesor=mostrar_asesor, sid='cli-' ~ t.id, volver=volver_ficha, motivos=motivos, modo_prueba=modo_prueba) }}
+    {% endif %}
   </section>
   {% endfor %}
   {% endif %}

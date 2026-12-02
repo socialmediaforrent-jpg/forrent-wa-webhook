@@ -526,3 +526,41 @@ def test_volver_dice_solo_volver(monkeypatch):
     assert 'data-embudo-volver' in html
     assert '>Volver</a>' in html
     assert 'Volver al embudo' not in html
+
+
+def test_agrupar_por_asesor_orden_y_conteo():
+    cl = [
+        {'id': '1', 'nombre': 'a1', 'asesor_nombre': 'Zoraida', 'asignado_at': '2026-11-10T08:00:00'},
+        {'id': '2', 'nombre': 'a2', 'asesor_nombre': 'Ángela', 'asignado_at': '2026-11-12T08:00:00'},
+        {'id': '3', 'nombre': 'a3', 'asesor_nombre': 'Ángela', 'asignado_at': '2026-11-01T08:00:00'},
+        {'id': '4', 'nombre': 'a4', 'asesor_nombre': 'Ángela', 'asignado_at': ''},
+        {'id': '5', 'nombre': 'a5', 'asesor_nombre': '', 'asignado_at': '2026-11-02'},
+        {'id': '6', 'nombre': 'a6', 'asesor_nombre': 'Beatriz', 'asignado_at': '2026-11-03'},
+    ]
+    g = portal_lib.agrupar_por_asesor(cl)
+    assert [x['asesor'] for x in g] == ['Ángela', 'Beatriz', 'Zoraida', 'Sin asesor']
+    assert [x['n'] for x in g] == [3, 1, 1, 1]
+    assert [c['id'] for c in g[0]['clientes']] == ['3', '2', '4']  # más antiguo primero, sin fecha al final
+    assert sum(x['n'] for x in g) == len(cl)
+
+
+def test_sin_estatus_agrupado_por_asesor_en_vista_admin(monkeypatch):
+    extras = [
+        {'id': 'x1', 'nombre': 'Cliente Luz 2', 'asesor': 'luz', 'estado': 'Sin estatus', 'situacion': '',
+         'estatus': 'Sin estatus', 'asignado_at': '2026-11-05', 'operacion': 'Alquiler'},
+        {'id': 'x2', 'nombre': 'Cliente Ana', 'asesor': 'ana', 'estado': 'No contactado', 'situacion': '',
+         'estatus': 'No contactado', 'asignado_at': '2026-11-03', 'operacion': 'Alquiler'},
+    ]
+    _carga(monkeypatch, extras)
+    html = cliente('jose').get('/mis-clientes?e=sin_estatus').get_data(as_text=True)
+    vis = _lista_visible(html)
+    assert 'cli-resumen-asesor' in vis and 'data-asesor-grupo' in vis
+    import re
+    grupos = re.findall(r'data-asesor-grupo="([^"]+)"', vis)
+    assert grupos == sorted(grupos, key=portal_lib.norm)
+    chips = re.findall(r'data-asesor-chip="([^"]+)"[^>]*><span[^>]*>[^<]*</span> <b>(\d+)</b>', vis)
+    ns = [int(n) for _, n in chips]
+    assert ns == sorted(ns, reverse=True) and sum(ns) == 4  # Luz 2 + Ana 2 (incluye Nueva Ana, 24 h o más sin avance)
+    # Los demás listados no se agrupan.
+    otra = _lista_visible(cliente('jose').get('/mis-clientes?e=contactado').get_data(as_text=True))
+    assert 'data-asesor-grupo' not in otra

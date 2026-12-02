@@ -306,6 +306,14 @@ a.inv-accion:hover,.inv-accion:hover{background:var(--fondo)}
 .cli-asesor{font-size:12px;font-weight:600;color:#30343d}
 .cli-busca{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cli-row .pill{flex:none;max-width:44%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Lista agrupada por asesor (Sin estatus): resumen en chips + encabezado por asesor */
+.cli-resumen-asesor{background:#fff;border-radius:12px;box-shadow:var(--sombra);padding:10px 12px;margin:0 0 12px}
+.cli-resumen-tit{margin:0 0 8px;font-size:13px;font-weight:700}
+.cli-chips{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
+.cli-chip{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:999px;background:var(--naranja-suave);color:var(--naranja-2);font-size:13px;text-decoration:none;border:1px solid #ffd9bf}
+.cli-chip b{background:var(--naranja);color:#fff;border-radius:999px;padding:1px 8px;font-size:12px}
+.cli-chip:hover,.cli-chip:focus-visible{background:#ffe8d6;outline:none}
+.cli-grupo-asesor{font-size:15px;margin:16px 0 6px;padding:6px 10px;border-left:4px solid var(--naranja);background:#fff;border-radius:6px;box-shadow:var(--sombra);scroll-margin-top:72px}
 .cli-modal{position:relative;border:0;padding:0;border-radius:16px 16px 0 0;width:min(520px,100%);max-height:90dvh;margin:auto auto 0;background:#fff;box-shadow:0 -8px 40px rgba(17,17,17,.18)}
 .cli-modal::backdrop{background:rgba(17,17,17,.45)}
 @media (min-width:720px){.cli-modal{border-radius:16px;margin:auto}}
