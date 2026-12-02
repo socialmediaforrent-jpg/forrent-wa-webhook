@@ -363,6 +363,40 @@ def resumen_asignaciones(clientes, *, now=None):
     }
 
 
+# Baldosas cuya lista se muestra agrupada por asesor (solo cuando la vista trae el asesor de cada cliente).
+BALDOSAS_POR_ASESOR = ('sin_estatus',)
+
+
+def agrupar_por_asesor(clientes):
+    """Agrupa una lista de clientes por asesor.
+
+    Asesores en orden alfabético (sin distinguir tildes ni mayúsculas); «Sin asesor» al final.
+    Dentro de cada asesor, el que más tiempo lleva sin avance primero (asignado_at más antiguo);
+    los que no tienen fecha van al final de su asesor, en el orden en que llegaron.
+    Devuelve [{'asesor': nombre, 'n': cantidad, 'clientes': [...]}]. No pierde ni duplica clientes.
+    """
+    por = {}
+    for i, c in enumerate(clientes or []):
+        nombre = (c.get('asesor_nombre') or c.get('asesor') or c.get('asesor_slug') or '').strip()
+        por.setdefault(nombre, []).append((i, c))
+
+    def antig(par):
+        i, c = par
+        dt = parse_asignado_at(c.get('asignado_at') or '')
+        return (dt is None, dt.timestamp() if dt else 0, i)
+
+    grupos = []
+    for nombre, filas in por.items():
+        filas.sort(key=antig)
+        grupos.append({'asesor': nombre or 'Sin asesor', '_k': (nombre == '', norm(nombre)),
+                       'n': len(filas), 'clientes': [c for _, c in filas]})
+    grupos.sort(key=lambda g: g['_k'])
+    for i, g in enumerate(grupos):
+        del g['_k']
+        g['idx'] = i
+    return grupos
+
+
 # Listas de Mis Clientes: mismo criterio que el embudo, agrupadas por fase a partir de Contactado.
 # Nuevas / Sin estatus / Contactado conservan el nombre de Mis Asignaciones.
 _LISTA_CLIENTES_GRUPOS = (
