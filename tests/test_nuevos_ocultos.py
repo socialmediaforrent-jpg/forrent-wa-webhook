@@ -273,3 +273,60 @@ def test_el_aviso_push_no_lleva_datos_del_cliente(monkeypatch):
     assert len(enviados) == 1
     assert 'Tania' not in json.dumps(enviados[0]) and 'n1' not in enviados[0]['url']
     appmod.q('DELETE FROM push_subs'); appmod.q('DELETE FROM push_asig_vistas')
+
+
+# ------------------------------------------------------------------ 2-dic-2026 9:10 AM: Carolina y Valeria se veían
+# Causa: crm._iso_asignado cortaba la zona de «2026-12-02T09:08:46-05:00» (hora de la caja, Toronto) y la app la leía
+# como hora de Caracas, una hora antes de lo real: quedaba antes de la activación (13:53 UTC) y se tomaba por «anterior».
+ACTIVACION_PROD = datetime(2026, 12, 2, 8, 53, tzinfo=ZoneInfo('America/Toronto'))  # 13:53 UTC
+RAW_CAROLINA = '2026-12-02T09:08:46-05:00'
+RAW_VALERIA = '2026-12-02T09:08:37-05:00'
+
+
+def test_iso_asignado_respeta_la_zona_del_texto():
+    import crm
+    assert crm._iso_asignado(RAW_CAROLINA) == '2026-12-02T10:08:46'          # Caracas = UTC-4
+    assert crm._iso_asignado('2026-12-02T14:08:46Z') == '2026-12-02T10:08:46'
+    assert crm._iso_asignado('2026-12-02 09:08:46.5-05:00') == '2026-12-02T10:08:46'
+    # Sin zona se sigue entendiendo como Caracas; solo fecha, igual.
+    assert crm._iso_asignado('2026-12-02T09:08:46') == '2026-12-02T09:08:46'
+    assert crm._iso_asignado('2026-11-05') == '2026-11-05'
+    assert crm._iso_asignado('', datetime(2026, 12, 2, 14, 8, 46, tzinfo=timezone.utc)) == '2026-12-02T10:08:46'
+
+
+def test_asignado_a_las_9_08_toronto_es_nuevo_tras_activar_a_las_8_53():
+    import crm
+    items = [cli('v1', 'Pendiente Vieja'),
+             cli('n1', 'con todos los santos', estatus='ASIGNADO', estado='ASIGNADO',
+                 asignado_at=crm._iso_asignado(RAW_CAROLINA))]
+    r = visibilidad.particionar(items, set(), ACTIVACION_PROD)
+    assert ids(r['ocultos']) == ['n1'] and ids(r['visibles']) == ['v1']
+    # Y uno asignado antes de activar (7:50 Toronto, Tania) sigue visible.
+    tania = cli('t1', 'Tania Godoy', estatus='ASIGNADO', estado='ASIGNADO', asignado_at=crm._iso_asignado('2026-12-02T07:50:20-05:00'))
+    assert visibilidad.particionar([cli('v1', 'Vieja'), tania], set(), ACTIVACION_PROD)['ocultos'] == []
+
+
+def test_ver_como_ana_no_muestra_a_carolina_asignada_con_hora_de_toronto(datos, monkeypatch):
+    import crm
+    monkeypatch.setenv('OCULTAR_NUEVOS_DESDE', ACTIVACION_PROD.isoformat())
+    datos['clientes'] = [
+        cli('v1', 'Pendiente Vieja de Ana', asesor='ana'),
+        cli('c1397', 'con todos los santos', asesor='ana', estatus='ASIGNADO', estado='ASIGNADO',
+            asignado_at=crm._iso_asignado(RAW_CAROLINA)),
+        cli('c1396', 'Valeria Graterol', asesor='ireida', estatus='ASIGNADO', estado='ASIGNADO',
+            asignado_at=crm._iso_asignado(RAW_VALERIA)),
+        cli('i1', 'Pendiente Vieja de Ireida', asesor='ireida'),
+    ]
+    c = cliente('jose')
+    assert c.post('/ver-como', data={'csrf': csrf('jose'), 'asesora': 'ana'}).status_code == 302
+    html = c.get('/mis-clientes').get_data(as_text=True)
+    assert 'Pendiente Vieja de Ana' in html and 'con todos los santos' not in html
+    assert 'cliente nuevo esperando' in html
+    # La ficha abierta por enlace directo tampoco la muestra, ni se puede actualizar su situación.
+    assert 'con todos los santos' not in c.get('/mis-clientes?abrir=c1397').get_data(as_text=True)
+    token = portal_lib.csrf_token(portal_lib.user_by_username('ana'))
+    assert c.post('/asesor/asignados/c1397/situacion', data={'csrf': token, 'estado': 'En proceso', 'situacion': 'Contactado'}).status_code == 403
+    assert c.post('/volver-a-mi-cuenta', data={'csrf': csrf('jose')}).status_code == 302
+    c2 = cliente('ireida')
+    assert 'Valeria Graterol' not in c2.get('/mis-clientes').get_data(as_text=True)
+    assert liberadas() == []
