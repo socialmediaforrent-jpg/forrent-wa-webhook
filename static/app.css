@@ -34,7 +34,7 @@ body{min-height:100%;font-size:15px}
 .menu .who b{display:block;font-size:14px}
 .menu .who span{font-size:12px;color:var(--muted)}
 .menu form{margin:0}
-.menu-item{width:100%;display:flex;align-items:center;gap:10px;border:0;background:none;font:inherit;font-size:14px;font-weight:600;padding:10px;border-radius:8px;cursor:pointer;text-align:left}
+.menu-item{width:100%;display:flex;align-items:center;gap:10px;border:0;background:none;font:inherit;font-size:14px;font-weight:600;padding:10px;border-radius:8px;cursor:pointer;text-align:left;color:inherit;text-decoration:none}
 .menu-item:hover{background:var(--fondo)}
 .danger{color:#b42318 !important}
 @keyframes pop{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
@@ -177,6 +177,12 @@ button[aria-busy="true"]{opacity:.65;cursor:progress}
 .login-recordar input{width:auto !important;margin:0 !important;accent-color:var(--naranja);inline-size:18px;block-size:18px}
 .login-form>button[type=submit]{background:var(--naranja);color:#fff;border:0;border-radius:10px;padding:12px 14px;font-weight:700;font-size:15px;cursor:pointer;margin-top:4px}
 .login-credito{margin:12px 0 0;text-align:center;font-size:10px;font-weight:600;letter-spacing:.02em;color:rgba(255,255,255,.55)}
+.login-olvide{margin:-4px 0 0;text-align:right}
+.login-olvide a{color:#fff;font-size:13px;font-weight:700;text-decoration:underline;text-underline-offset:2px;opacity:.92}
+.login-olvide a:hover,.login-olvide a:focus-visible{opacity:1;color:var(--naranja)}
+.login-back{text-align:center;margin:14px 0 0}
+.login-back a{color:rgba(255,255,255,.82);font-size:13px;font-weight:600;text-decoration:underline;text-underline-offset:2px}
+.login-card .alert.ok{background:rgba(236,253,243,.95)}
 
 .side-brand{display:none}
 .kpi.empty{text-align:left;padding:12px 13px;font-size:inherit}
@@ -256,6 +262,26 @@ details.fase-sec .inv{margin:0 0 8px}
 .inv-meta{font-size:12.5px;color:var(--muted);display:flex;flex-direction:column;gap:2px;align-items:stretch;min-width:0}
 .inv-l1{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;max-width:360px}
 .inv-l1 .inv-cod{min-width:0;overflow-wrap:anywhere}
+
+/* Ofertas: lista numerada compacta que se expande al tocar (José, 29-nov-2026). */
+.of-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px;counter-reset:none}
+.of-item{background:#fff;border-radius:12px;box-shadow:var(--sombra);overflow:hidden}
+.of-item>summary.of-sum{display:flex;gap:10px;align-items:center;padding:10px 12px;cursor:pointer;list-style:none;min-height:64px;font:inherit;color:inherit}
+.of-item>summary.of-sum::-webkit-details-marker,.of-item>summary.of-sum::marker{display:none;content:''}
+.of-item>summary.of-sum::before{content:'';width:8px;height:8px;border-right:2px solid #333;border-bottom:2px solid #333;transform:rotate(45deg);margin:0 2px 0 2px;flex:none;transition:transform .15s}
+.of-item[open]>summary.of-sum::before{transform:rotate(225deg);margin-top:4px}
+.of-item[open]>summary.of-sum,.of-item>summary.of-sum:hover,.of-item>summary.of-sum:focus-visible{background:#fffaf6;outline:none}
+.of-item[open]>summary.of-sum{border-bottom:1px solid var(--linea,#eceef2)}
+.of-item>summary.of-sum:focus-visible{box-shadow:0 0 0 3px var(--naranja-suave) inset}
+.of-sum .inv-body{min-width:0;flex:1}
+.of-meta{font-size:12.5px;color:var(--muted);display:flex;flex-wrap:wrap;gap:2px 0;align-items:center}
+.of-meta>span{min-width:0}
+.of-meta>span:not(:last-child)::after{content:'·';margin:0 6px;color:#c3c8d2}
+.of-exp{padding:4px 12px 12px}
+.of-exp .cf-filas{margin:0}
+.of-mas{margin:10px 0 0;font-size:13.5px}
+
+.of-sum .inv-title .pill{font-size:11px;padding:2px 7px;vertical-align:middle;font-weight:700}
 .inv-l1 .op{margin-left:auto;flex:none;min-width:62px;text-align:center;box-sizing:border-box}
 .inv-l2{display:flex;align-items:center;gap:0;min-width:0;white-space:nowrap}
 .inv-l2 .inv-est{min-width:0;overflow:hidden;text-overflow:ellipsis}
@@ -606,10 +632,11 @@ body.theme-cool .bottomnav>a:active,body.theme-cool .bottomnav summary:active,bo
 a.cool-kpi:hover{transform:translateY(-1px);transition:transform .15s}
 
 body.theme-cool .embudo{max-width:560px;gap:12px}
-body.theme-cool .embudo-fase{background:#fff;border:1px solid #e6e8ee;border-left-width:4px;border-left-color:var(--fase,#E55B01);border-radius:16px;padding:12px;box-shadow:0 4px 16px rgba(17,17,17,.06)}
-body.theme-cool .embudo-fase.simple{align-items:center;gap:10px;padding:12px 12px 12px 10px;min-height:64px;border-color:#e6e8ee;border-left-width:4px;border-left-color:var(--fase)}
-body.theme-cool .embudo-fase-ico{width:40px;height:40px;border-radius:12px;background:var(--fase-soft,#fff3ea);color:var(--fase,#E55B01)}
-body.theme-cool .embudo-fase-ico .i{width:20px;height:20px}
+body.theme-cool .embudo-fase{background:#fff;border:1px solid #e6e8ee;border-left-width:4px;border-left-color:var(--fase,#E55B01);border-radius:16px;padding:10px;box-shadow:0 4px 16px rgba(17,17,17,.06);box-sizing:border-box}
+body.theme-cool .embudo-fase.simple{align-items:flex-start;gap:10px;padding:10px;min-height:0;border-color:#e6e8ee;border-left-width:4px;border-left-color:var(--fase)}
+body.theme-cool .embudo-fase-ico{width:32px;height:32px;border-radius:10px;background:var(--fase-soft,#fff3ea);color:var(--fase,#E55B01);box-sizing:border-box}
+body.theme-cool .embudo-fase-ico .i{width:16px;height:16px}
+body.theme-cool .embudo-fase.simple .embudo-n,body.theme-cool .embudo-fase.simple .embudo-flecha{align-self:center}
 body.theme-cool .embudo-fase-cab{align-items:center;padding:0 0 10px;gap:10px}
 body.theme-cool .embudo-fase-txt{flex:1;min-width:0}
 body.theme-cool .embudo-fase-tit{font-size:15px;color:#1a1c21}
@@ -627,6 +654,19 @@ body.theme-cool .embudo-tile-ico .i{width:12px;height:12px}
 body.theme-cool .embudo-tile .embudo-n{font-size:18px;justify-self:start}
 body.theme-cool .embudo-tile-lab{grid-column:1 / -1;font-size:11px;line-height:1.15;padding:0}
 body.theme-cool .embudo-fase.simple.on,body.theme-cool .embudo-tile.on{border-color:var(--naranja);box-shadow:0 0 0 1px var(--naranja)}
+
+/* Fases 2–4 del embudo: tarjeta compacta, chips en una sola fila (José, 29-nov 2026).
+   Íconos de todas las tarjetas: misma caja 32×32, mismo glifo 16×16, misma columna y padding. */
+body.theme-cool .embudo-fase:not(.simple){padding:10px;display:flex;flex-direction:column;gap:6px}
+body.theme-cool .embudo-fase:not(.simple) .embudo-fase-cab{padding:0;gap:10px;align-items:center}
+body.theme-cool .embudo-fase:not(.simple) .embudo-fase-tit{font-size:14px}
+body.theme-cool .embudo-fase:not(.simple) .embudo-fase-sub{display:none}
+body.theme-cool .embudo-fase:not(.simple) .embudo-tiles{display:flex;gap:4px}
+body.theme-cool .embudo-fase:not(.simple) .embudo-tile{display:flex;flex:1 1 0;flex-direction:row;flex-wrap:nowrap;align-items:center;justify-content:center;gap:3px;min-width:0;min-height:0;padding:4px 5px;border-radius:999px;background:#f3f4f7;box-shadow:none}
+body.theme-cool .embudo-fase:not(.simple) .embudo-tile-ico{display:grid;place-items:center;flex:none;width:16px;height:16px;border-radius:4px;background:#fff;justify-self:auto}
+body.theme-cool .embudo-fase:not(.simple) .embudo-tile-ico .i{width:10px;height:10px}
+body.theme-cool .embudo-fase:not(.simple) .embudo-tile .embudo-n{font-size:13px;line-height:1;justify-self:auto}
+body.theme-cool .embudo-fase:not(.simple) .embudo-tile-lab{grid-column:auto;font-size:10px;font-weight:700;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;padding:0;color:#2a2e36}
 body.theme-cool .tono-peach{--fase:#E55B01;--fase-soft:#fff1e6;background:#fff}
 body.theme-cool .tono-gray{--fase:#2f6fed;--fase-soft:#e8f0fe;background:#fff}
 body.theme-cool .tono-lavender{--fase:#7c3aed;--fase-soft:#f3e8ff;background:#fff}

@@ -325,7 +325,7 @@ def test_inventario_no_entra_a_nada_mas(inv_pw):
     anon, c = appmod.app.test_client(), cliente('inventario')
     revisadas = 0
     for rule in appmod.app.url_map.iter_rules():
-        if rule.arguments or rule.endpoint in ('static', 'inventario', 'inventario_ver', 'carga_cola', 'carga_agentiz', 'portal', 'login', 'logout'):
+        if rule.arguments or rule.endpoint in ('static', 'inventario', 'inventario_ver', 'carga_cola', 'carga_agentiz', 'portal', 'login', 'logout', 'cambiar_contrasena'):
             continue
         for m in ('GET', 'POST'):
             if m not in rule.methods:
@@ -681,9 +681,17 @@ def test_chip_operacion_alineado_y_sin_punto_colgante():
 
 
 def test_cuadros_del_embudo_compactos():
-    """Embudo de Clientes: cuadros de conteo con ícono y número en línea, etiqueta debajo, sin min-height alto."""
+    """Fases 2–4 del embudo: chips en una fila (número + etiqueta corta), sin cajas altas."""
     css = open(os.path.join(os.path.dirname(__file__), '..', 'static', 'app.css'), encoding='utf-8').read()
-    reg = re.search(r'body\.theme-cool \.embudo-tile\{([^}]*)\}', css).group(1)
-    assert 'min-height:0' in reg and 'display:grid' in reg and 'min-height:72px' not in reg
-    assert re.search(r'padding:5px 4px 6px', reg)
-    assert 'body.theme-cool .embudo-tile-lab{grid-column:1 / -1' in css
+    bloque = css.split('/* Fases 2–4 del embudo')[-1]
+    assert 'body.theme-cool .embudo-fase:not(.simple) .embudo-tiles{display:flex' in bloque
+    assert 'body.theme-cool .embudo-fase:not(.simple) .embudo-tile{display:flex' in bloque
+    assert 'border-radius:999px' in bloque
+    assert 'body.theme-cool .embudo-fase:not(.simple) .embudo-tile-ico{display:grid' in bloque
+    assert 'width:16px;height:16px' in bloque
+    assert 'body.theme-cool .embudo-fase:not(.simple) .embudo-fase-sub{display:none}' in bloque
+    assert 'min-height:72px' not in bloque.split('/* Módulos')[0]
+    # Íconos de tarjeta unificados (32×32, glifo 16×16) para simples y compuestas.
+    assert 'body.theme-cool .embudo-fase-ico{width:32px;height:32px' in css
+    assert 'body.theme-cool .embudo-fase-ico .i{width:16px;height:16px}' in css
+    assert 'body.theme-cool .embudo-fase:not(.simple) .embudo-fase-ico{width:' not in bloque

@@ -24,7 +24,10 @@
     {% if info.busca %}
     <div class="ci-sec">
       <h3>Qué busca</h3>
-      <dl class="ci-filas">{% for f in info.busca %}<div><dt>{{ f.label }}</dt><dd>{{ f.value }}</dd></div>{% endfor %}</dl>
+      {% set vinetas = info.busca|selectattr('label', 'equalto', '')|list %}
+      {% if vinetas %}<ul class="ci-notas ci-busca">{% for f in vinetas %}<li>{{ f.value }}</li>{% endfor %}</ul>{% endif %}
+      {% set filas = info.busca|rejectattr('label', 'equalto', '')|list %}
+      {% if filas %}<dl class="ci-filas">{% for f in filas %}<div><dt>{{ f.label }}</dt><dd>{{ f.value }}</dd></div>{% endfor %}</dl>{% endif %}
     </div>
     {% endif %}
 
@@ -56,6 +59,7 @@
             <p class="ci-cap-nom">{{ i.captador.nombre }}{% if i.captador.oficina %} <span class="muted">· {{ i.captador.oficina }}</span>{% endif %}</p>
             {% if i.captador.telefono %}<p><a href="tel:{{ i.captador.telefono|replace(' ', '')|replace('-', '') }}">{{ i.captador.telefono }}</a></p>{% endif %}
             {% if i.captador.email %}<p><a href="mailto:{{ i.captador.email }}">{{ i.captador.email }}</a></p>{% endif %}
+            {% if i.captador.oficina_telefono or i.captador.oficina_email %}<p class="muted">Oficina{% if i.captador.oficina %} {{ i.captador.oficina }}{% endif %}:{% if i.captador.oficina_telefono %} <a href="tel:{{ i.captador.oficina_telefono|replace(' ', '')|replace('-', '') }}">{{ i.captador.oficina_telefono }}</a>{% endif %}{% if i.captador.oficina_email %} · <a href="mailto:{{ i.captador.oficina_email }}">{{ i.captador.oficina_email }}</a>{% endif %}</p>{% endif %}
           </div>
           {% endif %}
           {% if i.links %}<p class="ci-links">{% for l in i.links %}<a class="btn ci-link" href="{{ l.url }}" target="_blank" rel="noopener noreferrer">{{ l.label }}</a>{% endfor %}</p>{% endif %}

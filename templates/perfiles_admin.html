@@ -2,9 +2,14 @@
 {% block body %}
 
 <h1 class="page">Perfiles de asesoras</h1>
-<p class="lead">Solo lectura. Cada asesora edita el suyo.</p>
-<table class="inv"><thead><tr><th>Asesor/a</th><th>Correo</th><th>Teléfono</th><th>Zonas</th><th>Foto</th><th>Actualizado</th></tr></thead><tbody>
+<p class="lead">Solo lectura. Cada asesora edita el suyo. «Enviar invitación» le manda un correo para crear su contraseña (vence en 48 horas).</p>
+{% if aviso %}<div class="alert {{ 'err' if 'No' in aviso else 'ok' }}" role="status">{{ aviso }}</div>{% endif %}
+{% if modo != 'smtp' %}<p class="muted" style="margin:0 0 10px">Correo en modo <b>{{ modo }}</b>{% if modo=='test' %}: todo va a la dirección de prueba, no a la asesora{% elif modo=='log' %}: solo se registra, no se envía{% endif %}.</p>{% endif %}
+<table class="inv"><thead><tr><th>Asesor/a</th><th>Correo</th><th>Teléfono</th><th>Zonas</th><th>Foto</th><th>Actualizado</th><th>Contraseña</th></tr></thead><tbody>
 {% for a in filas %}<tr><td data-label="Asesor/a"><b>{{ a.name }}</b></td><td data-label="Correo">{{ a.email or '—' }}</td><td data-label="Teléfono">{{ a.telefono or '—' }}</td>
 <td data-label="Zonas">{{ a.zonas or '—' }}</td><td data-label="Foto">{% if a.foto %}<img class="pfoto sm" src="/perfil/foto/{{ a.user }}" alt="" width="36" height="36">{% else %}—{% endif %}</td>
-<td data-label="Actualizado">{{ a.updated or '—' }}</td></tr>{% endfor %}</tbody></table>
+<td data-label="Actualizado">{{ a.updated or '—' }}</td>
+<td data-label="Contraseña">{% if a.clave_propia %}<span class="pill">Propia</span>{% endif %}
+{% if a.correo_enlace %}<form method="post" action="/admin/invitar" style="margin:4px 0 0" onsubmit="return confirm('¿Enviar la invitación por correo?')"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="asesora" value="{{ a.user }}"><button class="btn" type="submit">Enviar invitación</button></form>{% else %}<span class="muted">Sin correo</span>{% endif %}
+{% if a.invitada %}<div class="muted">Última: {{ a.invitada }}</div>{% endif %}</td></tr>{% endfor %}</tbody></table>
 {% endblock %}

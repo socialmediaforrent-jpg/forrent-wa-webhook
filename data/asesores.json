@@ -14,7 +14,8 @@
         "herlinda",
         "cristina",
         "maria",
-        "erika"
+        "erika",
+        "luz"
       ],
       "lider": "ana"
     },
@@ -27,8 +28,7 @@
         "Miriam Acosta"
       ],
       "equipo": [
-        "ireida",
-        "luz"
+        "ireida"
       ],
       "lider": "miriam"
     },
@@ -104,7 +104,7 @@
         "Luz Jimenez"
       ],
       "equipo": [],
-      "lider": "miriam"
+      "lider": "ana"
     }
   ]
 }

@@ -254,6 +254,29 @@ def delete_test(q, test_id: str) -> int:
     return len(rows)
 
 
+def guardar_ficha(q, data: dict) -> dict:
+    """29-nov-2026: datos estructurados del correo v2 (qué busca, inmuebles, captador, links) para la tarjeta.
+    Se guarda en asignacion_fichas. Sin links de Mercado Libre."""
+    cid = str(data.get('ghl_id') or data.get('id') or '').strip()
+    ficha = data.get('ficha') if isinstance(data.get('ficha'), dict) else None
+    if not cid or not ficha:
+        return {'ok': False, 'error': 'falta id o ficha'}
+    limpia = {'busca': [str(b)[:400] for b in (ficha.get('busca') or [])][:15], 'inmuebles': []}
+    for im in (ficha.get('inmuebles') or [])[:8]:
+        if not isinstance(im, dict):
+            continue
+        d = {k: str(im.get(k) or '')[:300] for k in ('codigo', 'titulo', 'zona', 'precio', 'hab', 'm2', 'link',
+             'captador_nombre', 'telefono', 'email', 'oficina_nombre', 'oficina_telefono', 'oficina_email')}
+        if 'mercadolibre' in d['link'].lower() or not d['link'].startswith('https://'):
+            d['link'] = ''
+        d['no_ofrecer'] = bool(im.get('no_ofrecer'))
+        limpia['inmuebles'].append(d)
+    q("""INSERT INTO asignacion_fichas (cid, data, updated_at) VALUES (%s, %s, %s)
+         ON CONFLICT (cid) DO UPDATE SET data=EXCLUDED.data, updated_at=EXCLUDED.updated_at""",
+      (cid, json.dumps(limpia, ensure_ascii=False), _now()))
+    return {'ok': True, 'id': cid, 'inmuebles': len(limpia['inmuebles']), 'busca': len(limpia['busca'])}
+
+
 def apply(q, op: str, data: dict):
     op = (op or '').strip().lower()
     if op == 'rueda':
@@ -282,6 +305,8 @@ def apply(q, op: str, data: dict):
     if op == 'propio_status':
         update_propio_status(q, data.get('propio_id') or data.get('id'), data.get('status') or data.get('estatus'))
         return {'ok': True}
+    if op == 'ficha':
+        return guardar_ficha(q, data)
     if op == 'delete_test':
         return {'ok': True, 'deleted': delete_test(q, data.get('id') or data.get('ghl_id'))}
     if op == 'estatus_sync':

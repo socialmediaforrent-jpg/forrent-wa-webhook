@@ -1,0 +1,47 @@
+{% set titulo = 'Crea tu contraseña' if invitacion else 'Restablecer contraseña' %}{% include '_login_head.html' %}
+{% from '_icons.html' import icon %}
+    <h1 class="page">{{ 'Crea tu contraseña' if invitacion else 'Nueva contraseña' }}</h1>
+    {% if invalido %}
+    <p class="lead">El enlace caducó, ya se usó o no es válido.</p>
+    <div class="alert err" role="alert">{{ error }}</div>
+    <p class="login-back"><a href="/olvide-contrasena">Solicitar un enlace nuevo</a></p>
+    {% else %}
+    <p class="lead">{% if nombre %}Hola, {{ nombre }}. {% endif %}Elige una contraseña de al menos 8 caracteres.</p>
+    {% if error %}
+    <div class="alert err" role="alert">{{ error }}</div>
+    {% endif %}
+    <form class="login-form" method="post" action="/restablecer" autocomplete="off">
+      <input type="hidden" name="token" value="{{ token }}">
+      <label>Nueva contraseña
+        <span class="login-input">
+          <span class="login-ico" aria-hidden="true">{{ icon('lock') }}</span>
+          <input type="password" name="password" required minlength="8" maxlength="128" autocomplete="new-password">
+          <button type="button" class="login-ojo" data-ojo aria-label="Mostrar contraseña">{{ icon('eye') }}{{ icon('eye-off') }}</button>
+        </span>
+      </label>
+      <label>Confirmar contraseña
+        <span class="login-input">
+          <span class="login-ico" aria-hidden="true">{{ icon('lock') }}</span>
+          <input type="password" name="password2" required minlength="8" maxlength="128" autocomplete="new-password">
+          <button type="button" class="login-ojo" data-ojo aria-label="Mostrar contraseña">{{ icon('eye') }}{{ icon('eye-off') }}</button>
+        </span>
+      </label>
+      <button type="submit">Guardar contraseña</button>
+    </form>
+    <p class="login-back"><a href="/login">Volver a iniciar sesión</a></p>
+    {% endif %}
+  </div>
+</main>
+<script>
+document.querySelectorAll("[data-ojo]").forEach(function(btn){
+  var pass=btn.parentNode.querySelector("input");
+  btn.addEventListener("click", function(){
+    var show=pass.type==="password";
+    pass.type=show ? "text" : "password";
+    btn.classList.toggle("on", show);
+    btn.setAttribute("aria-label", show ? "Ocultar contraseña" : "Mostrar contraseña");
+  });
+});
+</script>
+</body>
+</html>

@@ -428,7 +428,7 @@ def resumen_corto(cliente):
         return corto
     if raw and len(raw) > 180:
         # primera oración si es corta
-        p1 = _frases(raw)[:1]
+        p1 = [f for f in _frases(raw) if not _NO_BUSCA.search(f)][:1] or _frases(raw)[:1]
         if p1 and len(p1[0]) <= 180:
             return p1[0]
         return raw[:157].rstrip() + '…'
@@ -480,4 +480,203 @@ def parse_asignacion(cliente):
         'tiene_contenido': bool(raw or cliente.get('operacion') or cliente.get('tipo_lead')),
         'texto_original': raw,
     }
+    return info
+
+
+# ---------------------------------------------------------------------------------------------
+# 29-nov-2026 (José): notas nuevas en frases («Casa en … : Rex N (…), US$…», «Le interesaron X (Wasi N, …)
+# y Y (Rex N, …)», «Captadora Rex verificada: Nombre, tel; oficina NOMBRE, tel», «Link Rex (solo asesora): URL»).
+# Sin inventar: cada dato sale de la nota o de la ficha estructurada que guarda la asignación.
+_CODE_NUM = re.compile(r'\b(Wasi|Rex)\s*[:#]?\s*(\d{6,12})\b', re.I)
+_CAP_NUEVO = re.compile(
+    r'Captador(?:a)?\s*(?:Rex|Wasi)?\s*(?:verificad[oa])?\s*(?:\(\s*solo\s+asesora?\s*\))?\s*:\s*([^;.]+(?:\.\d[^;.]*)*)'
+    r'(?:;\s*oficina\s+([^.]+?))?(?:\.\s|\.$|$)', re.I)
+_LINK_NOTA = re.compile(r'Link\s+(Rex|Wasi)[^:]{0,30}:\s*(https?://[^\s<>]+)', re.I)
+_NO_BUSCA = re.compile(
+    r'^(?:Consulta|Búsqueda|Visita|Captación)\b.*\bpor rueda\b|^Cliente direct|^Canal\b|^No se le (?:escribió|dio)|'
+    r'^Alianza\b|^Captador|^Link\b|^WhatsApp\s*\+|^Solo cliente directo', re.I)
+_PREF_TIT = re.compile(
+    r'^(?:y|e|ni|o|NO ofrecerle|no ofrecerle|Le interesaron|Le interesó|le interesaron|le interesó|'
+    r'pidió información (?:del|de la|de)|pidió info (?:del|de la)|preguntó por (?:el|la)?)\s+', re.I)
+
+
+def _fone(s):
+    m = _PHONE.search(s or '') or re.search(r'\+\d[\d \-]{7,}\d', s or '')
+    return re.sub(r'\s+', ' ', m.group(0)).strip() if m else ''
+
+
+def _cap_nuevo(texto):
+    m = _CAP_NUEVO.search(texto or '')
+    if not m:
+        return None
+    cap_txt, ofi_txt = m.group(1) or '', m.group(2) or ''
+    nombre = _limpia(re.split(r',|\+|\d', cap_txt, maxsplit=1)[0]).strip(' .;')
+    em = _EMAIL.findall(cap_txt)
+    ofi_nombre = _limpia(re.split(r',|\+', ofi_txt, maxsplit=1)[0]).strip(' .;') if ofi_txt else ''
+    ofi_em = _EMAIL.findall(ofi_txt)
+    if not (nombre or ofi_nombre):
+        return None
+    return {'nombre': nombre, 'telefono': _fone(cap_txt), 'email': em[0] if em else '',
+            'oficina': ofi_nombre, 'oficina_telefono': _fone(ofi_txt), 'oficina_email': ofi_em[0] if ofi_em else '',
+            'solo_asesor': True}
+
+
+def _link_label(url):
+    host = (urlparse(url).hostname or '').lower()
+    if 'rex' in host:
+        return 'Ver en Rex'
+    if 'wasi' in host:
+        return 'Ver en Wasi'
+    return ''
+
+
+def _inmuebles_nuevos(raw):
+    """Una ficha por código Wasi/Rex con dígitos, con título del texto de alrededor."""
+    t = _limpia(raw)
+    out, vistos = [], set()
+    for frase in _frases(t):
+        no_ofrecer = bool(re.match(r'NO ofrecer', frase))
+        for m in _CODE_NUM.finditer(frase):
+            fuente, num = m.group(1).title(), m.group(2)
+            key = f'{fuente} {num}'
+            if key in vistos:
+                continue
+            antes = frase[:m.start()]
+            # caso «Título: Rex N (…), US$…, 3 habitaciones…»
+            if antes.rstrip().endswith(':'):
+                titulo = antes.rstrip()[:-1]
+                det = frase[m.end():]
+            else:
+                p = antes.rfind('(')
+                if p < 0:
+                    continue  # código suelto en un texto (no es la ficha)
+                titulo = antes[:p]
+                cierre = frase.find(')', m.end())
+                det = frase[m.end():cierre if cierre > 0 else len(frase)]
+            corte = max(titulo.rfind(x) for x in (';', ')', ':', '. '))
+            titulo = titulo[corte + 1:] if corte >= 0 else titulo
+            titulo = _limpia(_PREF_TIT.sub('', _limpia(titulo)))
+            titulo = _PREF_TIT.sub('', titulo).strip(' ,.;')
+            if not titulo or re.match(r'^(Cliente|Canal|Consulta|Búsqueda)\b', titulo, re.I):
+                titulo = ''
+            vistos.add(key)
+            med = _medidas(det)
+            badges = ['NO ofrecer'] if no_ofrecer else []
+            out.append({
+                'titulo': _capital(titulo)[:90], 'codigos': [{'fuente': fuente.lower(), 'label': key, 'codigo': num}],
+                'zona': titulo, 'hab': med['hab'], 'm2': med['m2'], 'precio': med['precio'], 'banos': med['banos'],
+                'puesto': med['puesto'], 'estado': '', 'badges': badges, 'captador': None, 'links': [],
+                'texto': _limpia(frase),
+            })
+    # links «Link Rex (solo asesora): URL» → al inmueble cuyo número aparece en la URL (o al único)
+    for lm in _LINK_NOTA.finditer(t):
+        url = lm.group(2).rstrip(').,;')
+        dest = next((i for i in out if i['codigos'][0]['codigo'] in url), None)
+        if dest is None and len(out) == 1:
+            dest = out[0]
+        if dest is not None and not any(l['url'] == url for l in dest['links']):
+            dest['links'].append({'url': url, 'label': _link_label(url) or 'Abrir enlace'})
+    cap = _cap_nuevo(t)
+    if cap and out:
+        dest = next((i for i in out if 'NO ofrecer' not in i['badges']), out[0])
+        dest['captador'] = cap
+    return out
+
+
+def _busca_nuevo(raw, nombre=''):
+    """Viñetas de lo que pidió el cliente, a partir de las frases de la nota."""
+    filas = []
+    for fr in _frases(_limpia(raw)):
+        f = fr.rstrip('.').strip()
+        if not f or _NO_BUSCA.search(f) or _CAP_NUEVO.search(f) or _LINK_NOTA.search(f):
+            continue
+        if _CODE_NUM.search(f) and not re.match(r'(Llegó|Pidió|Busca|.*:\s*alquiler|.*:\s*compra)', f, re.I):
+            continue  # frases de fichas: van en «Inmuebles»
+        m = re.match(r'^([A-ZÁÉÍÓÚÑ][\wÁÉÍÓÚáéíóúñ]+(?:\s+[A-ZÁÉÍÓÚÑ][\wÁÉÍÓÚáéíóúñ]+){0,3})\s*:\s*(.+)$', f)
+        if m and not _CODE_NUM.search(m.group(1)):
+            f = m.group(2)
+        partes = [p.strip() for p in f.split(';') if p.strip()]
+        for p in partes:
+            if _CODE_NUM.search(p) and re.search(r'\(\s*(?:Wasi|Rex)', p, re.I):
+                p = re.sub(r'\s*\((?:Wasi|Rex)[^)]*\)', '', p).strip()
+            if p and not any(_parece(p, x['value']) for x in filas):
+                filas.append({'label': '', 'value': _capital(p)})
+    return filas[:12]
+
+
+def es_nota_nueva(raw):
+    return bool(_CODE_NUM.search(raw or '') or _CAP_NUEVO.search(raw or '')) and not _PROP_START.search(raw or '')
+
+
+_parse_asignacion_legado = parse_asignacion
+
+
+def parse_asignacion(cliente):  # noqa: F811
+    info = _parse_asignacion_legado(cliente)
+    raw = texto_fuente(cliente)
+    if raw and (es_nota_nueva(raw) or not info.get('busca')):
+        inms = _inmuebles_nuevos(raw) if es_nota_nueva(raw) else []
+        busca = _busca_nuevo(raw)
+        if inms:
+            info['inmuebles'] = inms
+        if busca and not info.get('busca'):
+            info['busca'] = busca
+            info['otras_notas'] = [o for o in info.get('otras_notas') or []
+                                   if not any(_parece(o, b['value']) or _parece(b['value'], o) for b in busca)
+                                   and not _NO_BUSCA.search(o) and not _CODE_NUM.search(o)
+                                   and not o.startswith('(')]
+    ficha = cliente.get('ficha')
+    if isinstance(ficha, dict):
+        aplicar_ficha(info, ficha)
+    return info
+
+
+def _limpia_url(u):
+    u = (u or '').strip()
+    if not u.startswith('https://') or 'mercadolibre' in u.lower():
+        return ''
+    return u
+
+
+def aplicar_ficha(info, ficha):
+    """Ficha estructurada guardada al asignar (mismos datos del correo v2). Manda sobre lo parseado."""
+    busca = [str(b).strip() for b in (ficha.get('busca') or []) if str(b).strip()]
+    if busca:  # se suman a lo leído de la nota, sin repetir
+        actual = list(info.get('busca') or [])
+        for b in busca[:15]:
+            if not any(_parece(b, x.get('value') or '') for x in actual):
+                actual.append({'label': '', 'value': _capital(b[:400])})
+        info['busca'] = actual
+    fin = []
+    for im in ficha.get('inmuebles') or []:
+        if not isinstance(im, dict):
+            continue
+        cod = str(im.get('codigo') or '').strip()
+        if not re.search(r'\d', cod):
+            continue
+        links = []
+        u = _limpia_url(im.get('link'))
+        if u:
+            links.append({'url': u, 'label': _link_label(u) or 'Abrir enlace'})
+        cap = None
+        if im.get('captador_nombre') or im.get('telefono') or im.get('oficina_nombre'):
+            cap = {'nombre': im.get('captador_nombre') or '', 'telefono': im.get('telefono') or '',
+                   'email': im.get('email') or '', 'oficina': im.get('oficina_nombre') or '',
+                   'oficina_telefono': im.get('oficina_telefono') or '', 'oficina_email': im.get('oficina_email') or '',
+                   'solo_asesor': True}
+            if cap['oficina_telefono'] in ('', cap['telefono']) and cap['oficina_email'] in ('', cap['email']):
+                cap['oficina'] = cap['oficina_telefono'] = cap['oficina_email'] = ''
+        previo = next((p for p in info.get('inmuebles') or [] if any(c['label'] == cod for c in p.get('codigos') or [])), {})
+        fin.append({
+            'titulo': im.get('titulo') or previo.get('titulo') or im.get('zona') or 'Inmueble',
+            'codigos': [{'fuente': cod.split()[0].lower(), 'label': cod, 'codigo': cod.split()[-1]}],
+            'zona': im.get('zona') or '', 'hab': im.get('hab') or previo.get('hab') or '',
+            'm2': im.get('m2') or previo.get('m2') or '', 'precio': previo.get('precio') or im.get('precio') or '',
+            'banos': previo.get('banos') or '', 'puesto': previo.get('puesto') or '', 'estado': '',
+            'badges': ['NO ofrecer'] if (im.get('no_ofrecer') or 'NO ofrecer' in (previo.get('badges') or [])) else [],
+            'captador': cap or previo.get('captador'), 'links': links or previo.get('links') or [],
+            'texto': previo.get('texto') or '',
+        })
+    if fin:
+        info['inmuebles'] = fin
     return info

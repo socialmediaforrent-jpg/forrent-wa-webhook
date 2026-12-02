@@ -1,30 +1,68 @@
 {% extends 'base.html' %}{% set nav='ofertas' %}{% block title %}Ofertas{% endblock %}
 {% block body %}
 
+{% macro inm_corto(s) -%}
+{%- set t = (s or '')|trim -%}
+{%- if not t -%}—{%- elif t|length > 52 -%}{{ t[:52].rstrip() }}…{%- else -%}{{ t }}{%- endif -%}
+{%- endmacro %}
+
+{% macro tipo_lbl(o) -%}
+{%- if o.origen == 'sin_registrar' -%}Sin registrar
+{%- elif o.tipo == 'realizada' -%}Enviada
+{%- else -%}Recibida
+{%- endif -%}
+{%- endmacro %}
+
+{% macro fila(o, i) %}
+<li>
+  <details class="of-item">
+    <summary class="of-sum">
+      <span class="inv-n" aria-hidden="true">{{ i }}</span>
+      <span class="inv-body">
+        <span class="inv-title">{{ o.cliente }}{% if o.estatus_cli %} <span class="pill">{{ o.estatus_cli }}</span>{% endif %}{% if o.origen == 'sin_registrar' %} <span class="pill">sin registrar</span>{% endif %}</span>
+        <span class="of-meta">
+          <span>{{ inm_corto(o.inmueble) }}</span>
+          <span>{% if o.origen == 'sin_registrar' or not o.monto %}<span class="muted">sin dato</span>{% else %}{{ o.monto }}{% endif %}</span>
+          {% if o.fecha %}<span>{{ o.fecha }}</span>{% endif %}
+        </span>
+      </span>
+    </summary>
+    <div class="of-exp">
+      <dl class="cf-filas">
+        <div><dt>Tipo</dt><dd><span class="pill{{ ' asig' if o.tipo=='realizada' else '' }}">{{ tipo_lbl(o) }}</span></dd></div>
+        {% if ver_asesor and (o.asesor_nombre or o.asesor_slug) %}<div><dt>Asesor</dt><dd>{{ o.asesor_nombre or o.asesor_slug }}</dd></div>{% endif %}
+        <div><dt>Cliente</dt><dd>{% if o.cliente_id %}<a href="/mis-clientes?abrir={{ o.cliente_id }}">{{ o.cliente }}</a>{% elif o.id %}<a href="/ofertas/{{ o.id }}">{{ o.cliente }}</a>{% else %}{{ o.cliente }}{% endif %}</dd></div>
+        <div><dt>Inmueble</dt><dd>{{ o.inmueble or '—' }}</dd></div>
+        <div><dt>Monto</dt><dd>{% if o.monto %}{{ o.monto }}{% else %}<span class="muted">sin dato</span>{% endif %}</dd></div>
+        <div><dt>Condiciones</dt><dd>{{ o.nota or '—' }}</dd></div>
+        <div><dt>Adjuntos</dt><dd>{% if o.n_adjuntos %}<a href="/ofertas/{{ o.id }}">{{ o.n_adjuntos }} adjunto{{ 's' if o.n_adjuntos != 1 else '' }}</a>{% else %}—{% endif %}</dd></div>
+        <div><dt>Estatus</dt><dd>{% if o.estatus_cli %}<span class="pill">{{ o.estatus_cli }}</span>{% endif %}{% if o.origen != 'sin_registrar' %}{% if o.estatus_cli %} {% endif %}<span class="pill{{ ' asig' if o.tipo=='realizada' else '' }}">{{ tipo_lbl(o) }}</span>{% elif not o.estatus_cli %}<span class="pill">sin registrar</span>{% endif %}</dd></div>
+      </dl>
+      {% if o.otras %}
+      <p class="of-mas">Otras ofertas de este cliente:
+        {% for x in o.otras %}<a href="/ofertas/{{ x.id }}">{{ 'Enviada' if x.tipo=='realizada' else 'Recibida' }}{% if x.fecha %} · {{ x.fecha }}{% endif %}{% if x.monto %} · {{ x.monto }}{% endif %}</a>{% if not loop.last %} · {% endif %}{% endfor %}
+      </p>
+      {% endif %}
+      {% if o.id %}<p class="of-mas"><a href="/ofertas/{{ o.id }}">Ver ficha y adjuntos</a></p>{% endif %}
+      {% if o.origen == 'sin_registrar' and puede %}<p class="of-mas"><a href="/ofertas?t={{ 'enviadas' if (o.estatus_cli or '') == 'Oferta realizada' else t }}&amp;registrar=1&amp;cliente={{ o.cliente|urlencode }}">+ Registrar oferta</a></p>{% endif %}
+    </div>
+  </details>
+</li>
+{% endmacro %}
+
 <h1 class="page">Ofertas</h1>
-<p class="lead">Solo lo que registres tú{% if t in ('realizada', 'todas') %} y los clientes con estatus de oferta en la copia del {{ act }}{% endif %}. No se calculan montos. Puedes adjuntar PDF e imágenes a cada oferta.</p>
 <nav class="tabs"><a href="/ofertas?t=recibidas" class="{{ 'on' if t=='recibida' else '' }}">Recibidas</a><a href="/ofertas?t=enviadas" class="{{ 'on' if t=='realizada' else '' }}">Enviadas</a><a href="/ofertas?t=todas" class="{{ 'on' if t=='todas' else '' }}">Todas</a></nav>
 {% if ok %}<p class="alert ok">{{ ok }}</p>{% endif %}
 {% if err %}<p class="alert err">{{ err }}</p>{% endif %}
-{% if de_estatus %}<section class="sec"><h2>Según estatus del cliente</h2><table class="inv"><thead><tr><th>Cliente</th><th>Estatus</th><th>Monto</th></tr></thead><tbody>
-{% for c in de_estatus %}<tr><td data-label="Cliente"><b>{{ c.nombre }}</b></td><td data-label="Estatus"><span class="pill">{{ c.estatus }}</span></td><td data-label="Monto"><span class="muted">sin dato</span></td></tr>{% endfor %}</tbody></table></section>{% endif %}
-<section class="sec"><h2>Registradas</h2>
-{% if not regs %}<div class="empty">No hay ofertas {{ {'recibida': 'recibidas', 'realizada': 'enviadas'}.get(t, '') }} registradas.</div>{% else %}
-<table class="inv"><thead><tr><th>Fecha</th>{% if t=='todas' %}<th>Tipo</th>{% endif %}{% if ver_asesor %}<th>Asesor</th>{% endif %}<th>Cliente</th><th>Inmueble</th><th>Monto</th><th>Adjuntos</th></tr></thead><tbody>
-{% for o in regs %}<tr>
-  <td data-label="Fecha">{{ o.fecha or 'sin fecha' }}</td>
-  {% if t=='todas' %}<td data-label="Tipo"><span class="pill{{ ' asig' if o.tipo=='realizada' else '' }}">{{ 'Enviada' if o.tipo=='realizada' else 'Recibida' }}</span></td>{% endif %}
-  {% if ver_asesor %}<td data-label="Asesor">{{ o.asesor_nombre or o.asesor_slug }}</td>{% endif %}
-  <td data-label="Cliente"><b><a href="/ofertas/{{ o.id }}">{{ o.cliente }}</a></b></td>
-  <td data-label="Inmueble">{{ o.inmueble or '—' }}</td>
-  <td data-label="Monto">{{ o.monto or '—' }}</td>
-  <td data-label="Adjuntos">{% if o.n_adjuntos %}<a href="/ofertas/{{ o.id }}">{{ o.n_adjuntos }}</a>{% else %}—{% endif %}</td>
-</tr>{% endfor %}
-</tbody></table>{% endif %}</section>
-{% if puede %}<details class="sec" {{ 'open' if err else '' }}><summary class="btn-sum">+ Registrar oferta</summary>
+<section class="sec">
+{% if not filas %}<div class="empty">No hay ofertas {{ {'recibida': 'recibidas', 'realizada': 'enviadas'}.get(t, '') }}{% if t in ('realizada', 'todas') %} ni clientes con estatus de oferta{% endif %}.</div>{% else %}
+<ol class="of-list">
+{% for o in filas %}{{ fila(o, loop.index) }}{% endfor %}
+</ol>{% endif %}</section>
+{% if puede %}<details class="sec" {{ 'open' if abrir_reg else '' }}><summary class="btn-sum">+ Registrar oferta</summary>
 <form class="grid" method="post" action="/ofertas" enctype="multipart/form-data" style="margin-top:10px"><input type="hidden" name="csrf" value="{{ csrf }}">
-  <div><label>Tipo <select name="tipo"><option value="recibida" {{ 'selected' if t=='recibida' else '' }}>Recibida</option><option value="realizada" {{ 'selected' if t=='realizada' else '' }}>Enviada</option></select></label></div>
-  <div><label>Fecha <input type="date" name="fecha"></label></div><div><label>Cliente <input name="cliente" required maxlength="120"></label></div>
+  <div><label>Tipo <select name="tipo"><option value="recibida" {{ 'selected' if t=='recibida' else '' }}>Recibida</option><option value="realizada" {{ 'selected' if t!='recibida' else '' }}>Enviada</option></select></label></div>
+  <div><label>Fecha <input type="date" name="fecha"></label></div><div><label>Cliente <input name="cliente" required maxlength="120" value="{{ pref_cli or '' }}"></label></div>
   <div><label>Inmueble <input name="inmueble" maxlength="160"></label></div><div><label>Monto (tal como se ofertó) <input name="monto" maxlength="40" placeholder="US$ …"></label></div>
   <div class="wide"><label>Nota <textarea name="nota" maxlength="400"></textarea></label></div>
   <div class="wide"><label>Adjuntos (PDF o imágenes, hasta 5 archivos de 5 MB)
