@@ -53,11 +53,16 @@
             {% if i.estado and i.estado != 'Disponible' %}<span class="ci-badge b-no">{{ i.estado }}</span>{% endif %}
           </p>
           {% endif %}
-          {% if i.captador %}
+          {% if i.captador and i.captador.sin_dato %}
+          <div class="ci-cap">
+            <p class="ci-cap-tit">Captador <span class="ci-solo">SOLO ASESOR</span></p>
+            <p class="ci-cap-nom muted">sin dato</p>
+          </div>
+          {% elif i.captador %}
           <div class="ci-cap">
             <p class="ci-cap-tit">Captador <span class="ci-solo">SOLO ASESOR</span></p>
             <p class="ci-cap-nom">{{ i.captador.nombre }}{% if i.captador.oficina %} <span class="muted">· {{ i.captador.oficina }}</span>{% endif %}</p>
-            {% if i.captador.telefono %}<p><a href="tel:{{ i.captador.telefono|replace(' ', '')|replace('-', '') }}">{{ i.captador.telefono }}</a></p>{% endif %}
+            {% if i.captador.telefono %}<p><a href="tel:{{ i.captador.telefono|replace(' ', '')|replace('-', '') }}">{{ i.captador.telefono }}</a></p>{% elif i.captador.sin_telefono %}<p class="muted">Teléfono: sin dato</p>{% endif %}
             {% if i.captador.email %}<p><a href="mailto:{{ i.captador.email }}">{{ i.captador.email }}</a></p>{% endif %}
             {% if i.captador.oficina_telefono or i.captador.oficina_email %}<p class="muted">Oficina{% if i.captador.oficina %} {{ i.captador.oficina }}{% endif %}:{% if i.captador.oficina_telefono %} <a href="tel:{{ i.captador.oficina_telefono|replace(' ', '')|replace('-', '') }}">{{ i.captador.oficina_telefono }}</a>{% endif %}{% if i.captador.oficina_email %} · <a href="mailto:{{ i.captador.oficina_email }}">{{ i.captador.oficina_email }}</a>{% endif %}</p>{% endif %}
           </div>
