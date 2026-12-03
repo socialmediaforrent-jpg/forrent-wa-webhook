@@ -1,6 +1,6 @@
 {
 "generado": "2026-12-03",
-"fuente": "reports/wasi_captadores_contacto.csv + registros",
+"fuente": "reports/wasi_captadores_contacto.csv + registros Inventario 26-27 nov 2026 + fichas públicas info.wasi.co leídas el 2026-12-03",
 "captadores": {
 "wasi 10628096": {
 "nombre": "Isabel Perez",
@@ -11130,6 +11130,45 @@
 "oficina_telefono": "",
 "oficina_email": "",
 "fuente": "registros Inventario 26-27 nov 2026 (no estaba en el CSV diario)"
+},
+"wasi 10516004": {
+"nombre": "ALEJANDRA VERGARA",
+"oficina": "",
+"telefono": "+58 414-1089236",
+"email": "",
+"oficina_telefono": "",
+"oficina_email": "",
+"fuente": "ficha pública https://info.wasi.co/x/10516004 leída el 2026-12-03; la página no muestra inmobiliaria ni correo"
+},
+"wasi 10366792": {
+"nombre": "Marizabet Vera",
+"oficina": "",
+"telefono": "+58 414-9008851",
+"email": "",
+"oficina_telefono": "",
+"oficina_email": "",
+"fuente": "ficha pública https://info.wasi.co/x/10366792 leída el 2026-12-03; la página no muestra inmobiliaria, correo ni teléfono fijo"
 }
+},
+"pendientes_rex": [
+{
+"codigo": "5621103112",
+"clave": "rex 5621103112"
+},
+{
+"codigo": "4803364057",
+"clave": "rex 4803364057"
+},
+{
+"codigo": "1764324426",
+"clave": "rex 1764324426"
+},
+{
+"codigo": "JM-382",
+"clave": "rex JM-382"
+}
+],
+"consultas_sin_ficha": {
+"wasi 10502722": "Ficha pública https://info.wasi.co/x/10502722 leída el 2026-12-03: «No se encontró inmueble». No hay nombre, inmobiliaria, teléfono ni correo en la página."
 }
 }
