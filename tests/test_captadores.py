@@ -51,3 +51,65 @@ def test_captador_wasi_10366792_desde_ficha_publica():
 def test_wasi_10502722_sigue_sin_dato():
     info = _info('El Rosal, Wasi 10502722, US$750/mes, 1 hab, 62 m².')
     assert info['inmuebles'][0]['captador'].get('sin_dato') is True
+
+def test_captador_rex_5621103112():
+    info = _info('Casa en Altamira: Rex 5621103112 (3 hab, 100 m², US$800).')
+    cap = info['inmuebles'][0]['captador']
+    assert cap['nombre'] == 'Betty Ruth Garcia Quevedo'
+    assert cap['oficina'] == 'Reino Real Estate'
+    assert cap['telefono'] == '+584241846299'
+    assert cap['email'] == 'bettygarcia661@gmail.com'
+    assert cap['solo_asesor'] is True
+
+
+def test_captador_rex_4803364057():
+    info = _info('Apartamento: Rex 4803364057 (3 hab, 90 m², US$900).')
+    cap = info['inmuebles'][0]['captador']
+    assert cap['nombre'] == 'Genesis Castro'
+    assert cap['oficina'] == 'HC LUXE HOLDINGS'
+    assert cap['telefono'] == '+584127060031'
+    assert cap['email'] == 'gcastroluxury@gmail.com'
+
+
+def test_captador_rex_1764324426():
+    info = _info('Apartamento: Rex 1764324426 (3 hab, 90 m², US$900).')
+    cap = info['inmuebles'][0]['captador']
+    assert cap['nombre'] == 'Yajaira Villamarin'
+    assert cap['oficina'] == 'Inverinmuebles'
+    assert cap['telefono'] == '+584140278090'
+    assert cap['email'] == 'yvillamarin.inverinmuebles@gmail.com'
+
+
+def test_rex_jm_382_sigue_sin_dato():
+    info = _info('Inmueble: Rex JM-382 (3 hab, 80 m², US$700).')
+    assert info['inmuebles'][0]['captador'].get('sin_dato') is True
+
+
+def test_regenerar_csv_no_pisa_entradas_manuales():
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
+    import regenerar_captadores as reg
+    data = {
+        'captadores': {
+            'wasi 111': {'nombre': 'Del CSV viejo', 'telefono': '1', 'manual': False},
+            'wasi 222': {'nombre': 'Manual', 'telefono': '2', 'email': 'a@b.c', 'manual': True},
+            'rex 333': {'nombre': 'Rex', 'telefono': '3', 'manual': True},
+        }
+    }
+    filas = [
+        {'codigo_wasi': '111', 'aliado': 'Nuevo · Oficina', 'telefono': '9',
+         'celular': '', 'correo': 'n@n.com', 'oficina': 'Oficina',
+         'tel_oficina': '', 'correo_oficina': ''},
+        {'codigo_wasi': '222', 'aliado': 'Otro · X', 'telefono': '000',
+         'celular': '', 'correo': 'x@x.com', 'oficina': 'X',
+         'tel_oficina': '', 'correo_oficina': ''},
+        {'codigo_wasi': '444', 'aliado': 'Agregado · Y', 'telefono': '4',
+         'celular': '', 'correo': '', 'oficina': 'Y',
+         'tel_oficina': '', 'correo_oficina': ''},
+    ]
+    out = reg.regenerar(data, filas)['captadores']
+    assert out['wasi 111']['nombre'] == 'Nuevo' and out['wasi 111']['telefono'] == '9'
+    assert out['wasi 222']['nombre'] == 'Manual' and out['wasi 222']['telefono'] == '2'
+    assert out['rex 333']['nombre'] == 'Rex'
+    assert out['wasi 444']['nombre'] == 'Agregado'
