@@ -154,18 +154,20 @@ def telefonos_ocultos():
     return {n for n, lst in clientes_por_telefono().items() if all(not x['en_ejercicio'] for x in lst)}
 
 
-def telefonos_visibles_de(user, *, portal_lib=None, db_propios=None):
+def telefonos_visibles_de(user, *, portal_lib=None, db_propios=None, excluir_ids=()):
     """Teléfonos que este usuario puede ver en Mensajes (después del corte).
 
     Admin: None significa «todos excepto ocultos».
     Asesor/líder: solo los de sus clientes asignados (y propios) en ejercicio.
+    ``excluir_ids``: ids de clientes nuevos que la asesora aún no puede ver (visibilidad.py).
     """
     if user.get('role') == 'admin':
         return None
     slug = user.get('user')
+    excluir = {str(x) for x in (excluir_ids or ())}
     allowed = set()
     for n, lst in clientes_por_telefono().items():
-        if any(x['en_ejercicio'] and x['asesor'] == slug for x in lst):
+        if any(x['en_ejercicio'] and x['asesor'] == slug and str(x.get('id') or '') not in excluir for x in lst):
             allowed.add(n)
     if db_propios:
         for r in db_propios([slug]):

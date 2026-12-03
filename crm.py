@@ -7,6 +7,7 @@ reconocer a quien regresa (ghl_id / teléfono).
 from __future__ import annotations
 
 import json
+import re
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -96,6 +97,15 @@ def _iso_asignado(raw, typed=None):
             s = v.isoformat()
         else:
             s = str(v).replace(' ', 'T')
+            # 2-dic-2026: si el texto trae zona (-05:00 de la caja, Z), se convierte a la hora de Caracas.
+            # Antes se cortaba la zona y la hora de Toronto se leía como Caracas (1 h antes; con Z, 4 h antes).
+            if len(s) > 19 and re.search(r'(Z|[+-]\d{2}:?\d{2})$', s):
+                try:
+                    d = datetime.fromisoformat(s)
+                    if d.tzinfo is not None:
+                        return d.astimezone(TZ).isoformat()[:19]
+                except Exception:
+                    pass
         s = s.replace('Z', '')
         return s[:19]
     return ''

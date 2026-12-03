@@ -69,6 +69,7 @@ import carga
 import adjuntos
 import comisiones
 import push
+import visibilidad
 import planificador as planif
 import ghl_sync
 import clientes_sync
@@ -303,6 +304,10 @@ def init_db():
         push.init(q, SERIAL)  # Avisos push: suscripciones por dispositivo y asignaciones ya vistas
     except Exception:
         log.exception('push.init')
+    try:
+        visibilidad.init(q)  # Nuevos ocultos hasta 0 sin estatus: asignacion_liberadas y regla_config (aditivas)
+    except Exception:
+        log.exception('visibilidad.init')
     try:
         ghl_sync.ensure_tables(q)
     except Exception:
@@ -1542,6 +1547,20 @@ def _huerfanos_para_lista():
     return huerfanos
 
 
+def _ids_nuevos_ocultos(user):
+    """Ids de los clientes asignados que esta asesora todavía no puede ver (nuevos con pendientes). Admin: ninguno."""
+    if not user or user.get('role') in ('admin', 'mercadeo', 'inventario') or not user.get('user'):
+        return set()
+    items, _, _ = portal_lib.load_asignados(slug=user['user'])
+    vis = {str(c.get('id') or '') for c in _asignados_visibles(user['user'], items)}
+    return {str(c.get('id') or '') for c in items if c.get('id')} - vis
+
+
+def _visibles_mensajes(user):
+    """Teléfonos visibles en Mensajes: sin los de clientes nuevos aún ocultos."""
+    return mensajes.telefonos_visibles_de(user, db_propios=_db_propios, excluir_ids=_ids_nuevos_ocultos(user))
+
+
 def panel_conversations(user):
     if LISTA_CACHE_SEG:
         key = (user.get('user') or '', user.get('role') or '')
@@ -1571,7 +1590,7 @@ def _panel_conversations_fresh(user):
            ) t WHERE rn = 1""",
         fetch=True,
     ) or []
-    visibles = mensajes.telefonos_visibles_de(user, db_propios=_db_propios)
+    visibles = _visibles_mensajes(user)
     ocultos = mensajes.telefonos_ocultos()
     visible_rows = []
     for r in latest:
@@ -1980,7 +1999,7 @@ def _panel_payload(user, wa_id, *, marcar=False, social_cache=False):
     en_db = bool(current) and _hilo_en_db(current)
     if current and social and not en_db and (user.get('role') != 'admin' or not bandeja.social_activo()):
         return None
-    if current and (not social or en_db) and not mensajes.puede_ver(user, current):
+    if current and (not social or en_db) and not mensajes.puede_ver(user, current, visibles=_visibles_mensajes(user)):
         return None
     if current and marcar and (not social or en_db):
         _marcar_visto(user, current)
@@ -2118,7 +2137,7 @@ def panel_responder():
         return resp(False, 'Falta la conversación.', 400)
     if _es_social(wa) and not _hilo_en_db(wa) and not bandeja.ghl_envio_configurado():
         return resp(False, bandeja.estado_respuesta('instagram', '')['motivo'], 403)
-    if not mensajes.puede_ver(g.user, wa):
+    if not mensajes.puede_ver(g.user, wa, visibles=_visibles_mensajes(g.user)):
         return resp(False, 'No tienes acceso a esta conversación.', 403)
     canal = _canal_hilo(wa)
     est = bandeja.estado_respuesta(canal, _ultimo_entrante(wa))
@@ -2559,11 +2578,41 @@ def _nombre_asesor(slug):
     return (m or {}).get('name') or slug
 
 
-def _clientes_ejercicio(user):
+def _es_sesion_propia(slug):
+    """True si quien está en sesión es esa misma persona (no un admin con «Ver como»)."""
+    try:
+        real = getattr(g, 'real_user', None)
+        return bool(real) and not getattr(g, 'view_as', None) and real.get('user') == slug
+    except RuntimeError:  # fuera de un pedido
+        return False
+
+
+def _asignados_visibles(slug, items, *, ocultar=True):
+    """Asignados de una asesora sin los clientes nuevos que aún no puede ver (visibilidad.py).
+
+    Solo la propia asesora en su sesión guarda la liberación; «Ver como» muestra lo mismo pero no escribe.
+    Con ocultar=False (supervisión del líder) devuelve todo. Guarda en g el aviso para la pantalla.
+    """
+    if not ocultar or not slug:
+        return list(items)
+    try:
+        r = visibilidad.aplicar(q, slug, items, persistir=_es_sesion_propia(slug))
+    except Exception:
+        log.exception('visibilidad')  # ante un fallo, no se oculta nada (nunca bloquear a la asesora)
+        return list(items)
+    try:
+        g.nuevos_ocultos = visibilidad.aviso(r)
+    except RuntimeError:
+        pass
+    return r['visibles']
+
+
+def _clientes_ejercicio(user, ocultar=True):
     """Mismo universo para Mis Clientes y Mis Asignaciones (corte 31-oct-2026).
 
     Admin (José, Luz): todos los asignados del ejercicio vigente, con el asesor
     de cada cliente. Líder y asesora: sus asignados y sus clientes propios.
+    Asesora y líder (en lo suyo): los clientes nuevos se ocultan mientras tengan clientes sin estatus.
     """
     es_admin = user.get('role') == 'admin'
     if es_admin:
@@ -2572,6 +2621,7 @@ def _clientes_ejercicio(user):
     else:
         mine = user['user']
         asignados, actualizado, _fuente = portal_lib.load_asignados(slug=mine)
+        asignados = _asignados_visibles(mine, asignados, ocultar=ocultar)
         propios = _db_propios([mine])
     out = []
     for r in propios:
@@ -2607,9 +2657,9 @@ def _clientes_ejercicio(user):
     return out, actualizado
 
 
-def _asesor_clientes(user):
+def _asesor_clientes(user, ocultar=True):
     """Lista unificada de Mis Clientes: misma fuente que Mis Asignaciones."""
-    return _clientes_ejercicio(user)
+    return _clientes_ejercicio(user, ocultar=ocultar)
 
 
 def _clientes_asignaciones(user):
@@ -2772,6 +2822,7 @@ def _render_asesor(user, flash_ok='', flash_err='', form=None):
     return _panel_headers(render_template(
         'asesor.html', cierres=cierres, n_cierres=len(cierres), dash=_dashboard(user),
         embudo=portal_lib.resumen_asignaciones(clientes),
+        nuevos_ocultos=getattr(g, 'nuevos_ocultos', None),
     ))
 
 
@@ -2779,7 +2830,8 @@ def _render_clientes(user, flash_ok='', flash_err='', form=None, status=200, *, 
     """Mis Clientes: embudo con baldosas arriba y listas por fase. Reemplaza a Mis Asignaciones.
     Con ``de`` (asesor del equipo) se muestra en solo lectura: mismo embudo y estatus, sin editar ni agregar."""
     clientes_sync.maybe_refresh(q, is_pg=IS_PG, invalidate=lambda: _live_cache.__setitem__('t', 0.0))
-    clientes, cli_fecha = _asesor_clientes(de or user)
+    g.nuevos_ocultos = None
+    clientes, cli_fecha = _asesor_clientes(de or user, ocultar=not de)  # el líder ve todo lo de su equipo
     _fichas_clientes(clientes)
     if de:
         for c in clientes:
@@ -2805,6 +2857,7 @@ def _render_clientes(user, flash_ok='', flash_err='', form=None, status=200, *, 
         volver_ficha=base + (f'?e={quote(tile_id)}' if tile else ''),
         abrir=(request.args.get('abrir') or '').strip(),
         modo_prueba=not clientes_sync.escritura_habilitada(),
+        nuevos_ocultos=None if de else getattr(g, 'nuevos_ocultos', None),
     ))
     resp.status_code = status
     return resp
@@ -2862,6 +2915,8 @@ def _dashboard(user):
     role = user['role']
     slugs = None if role == 'admin' else [user['user']]
     asig, asig_act, _ = portal_lib.load_asignados(slugs=slugs) if slugs else portal_lib.load_asignados()
+    if slugs:
+        asig = _asignados_visibles(user['user'], asig)  # los nuevos ocultos tampoco cuentan en los indicadores
     propios = _db_propios(slugs or portal_lib.visible_slugs(user))
     inv = _inventario()
     cap_data = portal_lib._load('captaciones.json', {})
@@ -3615,7 +3670,7 @@ def mi_equipo_asesora(slug):
         return _panel_headers(Response('No tienes acceso a esta sección.\n', 403))
     meta = portal_lib.asesor_by_user(slug) or {}
     cap = portal_lib.load_captaciones(slug=slug)
-    clientes, cli_fecha = _asesor_clientes({'user': slug})
+    clientes, cli_fecha = _asesor_clientes({'user': slug}, ocultar=False)  # supervisión: el líder ve todo
     _fichas_clientes(clientes)
     for c in clientes:
         c['editable'] = False
@@ -3623,7 +3678,7 @@ def mi_equipo_asesora(slug):
     inv = _inventario()
     visitas_r = q('SELECT * FROM asesor_visitas WHERE asesor_slug=%s ORDER BY fecha DESC, id DESC', (slug,), fetch=True) or []
     ofertas_r = q('SELECT * FROM asesor_ofertas WHERE asesor_slug=%s ORDER BY fecha DESC, id DESC', (slug,), fetch=True) or []
-    cli_est, _ = _clientes_estatus(slug)
+    cli_est, _ = _clientes_estatus(slug, ocultar=False)
     return _panel_headers(render_template(
         'equipo_asesora.html', a_name=meta.get('name') or slug, a_slug=slug, pf=_perfil(slug),
         visitas=visitas_r, visitas_estatus=[c for c in cli_est if c['estatus'] == 'Visita agendada'], ofertas=ofertas_r,
@@ -4700,8 +4755,9 @@ def aprobar_solicitud(sid):
 
 
 # --- Visitas
-def _clientes_estatus(slug):
+def _clientes_estatus(slug, ocultar=True):
     asig, act, _ = portal_lib.load_asignados(slug=slug)
+    asig = _asignados_visibles(slug, asig, ocultar=ocultar)
     out = [{'id': c.get('id') or '', 'nombre': c.get('nombre') or 'Cliente', 'estatus': c.get('estatus') or '',
             'inmueble': c.get('inmueble') or '', 'origen': 'Asignado'} for c in asig]
     out += [{'id': str(r.get('id') or ''), 'nombre': r['nombre'], 'estatus': r['status'], 'inmueble': _busca(r),

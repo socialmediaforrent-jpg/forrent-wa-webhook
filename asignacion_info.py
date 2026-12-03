@@ -628,6 +628,11 @@ def parse_asignacion(cliente):  # noqa: F811
     ficha = cliente.get('ficha')
     if isinstance(ficha, dict):
         aplicar_ficha(info, ficha)
+    try:  # 3-dic-2026: el captador sale del código del inmueble (SOLO asesora)
+        import captadores
+        captadores.completar(info)
+    except Exception:
+        pass
     return info
 
 

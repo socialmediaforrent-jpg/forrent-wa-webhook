@@ -139,9 +139,10 @@ def revisar_asignaciones(q, asignados, nombre_de=None, ahora=''):
         if base:
             continue
         nuevos += 1
-        nombre = str(c.get('nombre') or 'cliente').strip() or 'cliente'
+        # 2-dic-2026: el aviso no lleva el nombre ni abre la ficha. Los clientes nuevos se ven en la app
+        # solo cuando la asesora tiene 0 clientes sin estatus (visibilidad.py).
         try:
-            cs = avisar(q, key[0], 'For Rent Online', f'Nuevo cliente asignado: {nombre}', url_ficha(key[1]), ahora, tag='asig-' + key[1])
+            cs = avisar(q, key[0], 'For Rent Online', 'Tienes un cliente nuevo. Entra a For Rent Online.', '/mis-clientes', ahora, tag='asig-' + key[1])
         except Exception:
             log.exception('push asignación')
             cs = []
