@@ -30,7 +30,10 @@ def test_admin_ve_el_boton_y_la_lista_incluye_herlinda():
     assert 'Herlinda Guerrero' in html
     # También otras asesoras/líderes, nunca Mercadeo ni el admin.
     assert 'value="ana"' in html
-    assert 'value="luz"' not in html
+    assert 'value="luz"' in html
+    assert 'Luz Jimenez' in html
+    assert 'value="ireida"' in html
+    assert 'value="jose"' not in html
     assert 'value="mercadeo"' not in html
     assert 'value="inventario"' not in html
     # El botón está en Más, solo para el administrador.
@@ -140,10 +143,47 @@ def test_sin_csrf_no_entra():
         assert 'view_as' not in s
 
 
-def test_no_se_puede_ver_como_admin_o_inventado():
+def test_no_se_puede_ver_como_jose_mercadeo_inventario_o_inventado():
     c = cliente(ADMIN)
-    for slug in ('jose', 'luz', 'mercadeo', 'inventario', 'nadie'):
+    for slug in ('jose', 'mercadeo', 'inventario', 'nadie'):
         r = c.post('/ver-como', data={'csrf': csrf(ADMIN), 'asesora': slug})
         assert r.status_code == 400, slug
         with c.session_transaction() as s:
             assert 'view_as' not in s, slug
+
+
+def test_entrar_como_luz_ve_su_lista_de_asesora(monkeypatch):
+    """José entra como Luz y ve solo la cartera de ella, no la lista de administradora."""
+    items = [
+        {'id': 'luz-1', 'nombre': 'Cliente De Luz Prueba', 'asesor': 'luz',
+         'estatus': 'Sin estatus', 'estado': '', 'situacion': '',
+         'asignado_at': '2026-12-04T12:00:00-05:00', 'inmueble': '', 'operacion': 'Búsqueda'},
+        {'id': 'her-1', 'nombre': 'Cliente De Herlinda Prueba', 'asesor': 'herlinda',
+         'estatus': 'Sin estatus', 'estado': '', 'situacion': '',
+         'asignado_at': '2026-12-04T12:00:00-05:00', 'inmueble': '', 'operacion': 'Búsqueda'},
+    ]
+
+    def fake_load(slug=None, slugs=None, *, todos=False):
+        filas = list(items)
+        if slug:
+            filas = [x for x in filas if x['asesor'] == slug]
+        elif slugs:
+            filas = [x for x in filas if x['asesor'] in slugs]
+        return filas, '2026-12-04T12:00:00-05:00', 'test'
+
+    monkeypatch.setattr(portal_lib, 'load_asignados', fake_load)
+    c = cliente(ADMIN)
+    r = c.post('/ver-como', data={'csrf': csrf(ADMIN), 'asesora': 'luz'})
+    assert r.status_code == 302
+    with c.session_transaction() as s:
+        assert s['uid'] == ADMIN
+        assert s['view_as'] == 'luz'
+    html = c.get('/portal').get_data(as_text=True)
+    assert 'Viendo como Luz Jimenez' in html
+    assert 'Hola, Luz' in html
+    assert 'href="/ver-como"' not in html
+    lista = c.get('/mis-clientes').get_data(as_text=True)
+    assert 'Cliente De Luz Prueba' in lista
+    assert 'Cliente De Herlinda Prueba' not in lista
+    # El rol guardado de Luz no cambia.
+    assert portal_lib.asesor_by_user('luz')['role'] == 'admin'

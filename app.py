@@ -822,10 +822,15 @@ def _view_as_slug():
 
 
 def _asesoras_para_ver():
-    """Asesoras y líderes. Nunca admin, Mercadeo ni Inventario."""
+    """Asesoras, líderes y Luz (admin con cartera de clientes).
+
+    No entran José, Mercadeo ni Inventario. El rol guardado de Luz no cambia:
+    sigue siendo administradora en su propia sesión.
+    """
     filas = []
     for a in portal_lib.asesores_meta():
-        if (a.get('role') or 'asesor') in ('asesor', 'lider'):
+        role = a.get('role') or 'asesor'
+        if role in ('asesor', 'lider') or a.get('user') == 'luz':
             filas.append(a)
     return filas
 
@@ -834,7 +839,14 @@ def _perfil_ver_como(slug):
     slug = (slug or '').strip().lower()
     if not slug or not any(a.get('user') == slug for a in _asesoras_para_ver()):
         return None
-    return portal_lib.user_by_username(slug)
+    target = portal_lib.user_by_username(slug)
+    if not target:
+        return None
+    # Luz es admin en su cuenta; en «ver como» se ve su cartera de asesora, no el universo de admin.
+    if target.get('user') == 'luz' and target.get('role') == 'admin':
+        target = dict(target)
+        target['role'] = 'asesor'
+    return target
 
 
 def _ver_como_audit(action, view_as='', method=None, path=None):
