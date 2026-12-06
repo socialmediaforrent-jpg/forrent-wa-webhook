@@ -3163,6 +3163,33 @@ def _arg_fecha(nombre):
         abort(400)
 
 
+@app.get('/admin/retenidos')
+def admin_retenidos():
+    """Estado de solo lectura de los clientes retenidos (visibilidad.py), por asesora. Misma llave que crm-read.
+
+    ?asesoras=miriam,cristina (opcional) y ?detalle=1 (nombres de pendientes y retenidos). No libera ni escribe nada.
+    """
+    if not os.environ.get('PORTAL_SYNC_KEY'):
+        return jsonify({'error': 'sync no configurado'}), 503
+    if not _sync_key_ok():
+        return jsonify({'error': 'forbidden'}), 403
+    quiero = {x.strip().lower() for x in (request.args.get('asesoras') or '').split(',') if x.strip()}
+    por_slug = {}
+    items, _, _ = portal_lib.load_asignados(slugs=quiero) if quiero else portal_lib.load_asignados()
+    for c in items:
+        slug = (c.get('asesor') or '').strip()
+        if slug:
+            por_slug.setdefault(slug, []).append(c)
+    for slug in quiero:
+        por_slug.setdefault(slug, [])
+    try:
+        res = visibilidad.estado_por_asesora(q, por_slug, detalle=request.args.get('detalle') == '1')
+    except Exception:
+        log.exception('admin-retenidos')
+        return jsonify({'error': 'no se pudo calcular'}), 500
+    return jsonify(res)
+
+
 @app.get('/admin/crm-read/contactos')
 def crm_read_contactos():
     err = _crm_read_guard()

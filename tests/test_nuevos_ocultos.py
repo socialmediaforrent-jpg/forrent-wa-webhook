@@ -15,6 +15,12 @@ INICIO = datetime(2026, 12, 2, 12, 0, tzinfo=CCS)
 ANTES = '2026-11-20T10:00:00-04:00'  # más de 24 h antes de cualquier hoy de la prueba
 DESPUES = '2026-12-02T13:00:00-04:00'
 DESPUES2 = '2026-12-02T14:00:00-04:00'
+AHORA = datetime(2026, 12, 2, 15, 0, tzinfo=CCS)  # reloj fijo: DESPUES y DESPUES2 llevan menos de 24 h; ANTES, más
+
+
+@pytest.fixture(autouse=True)
+def reloj_fijo(monkeypatch):
+    monkeypatch.setattr(portal_lib, 'ahora_caracas', lambda: AHORA)
 
 
 def cli(cid, nombre, asesor='herlinda', estatus='Sin estatus', asignado_at=ANTES, **kw):
@@ -25,8 +31,8 @@ def cli(cid, nombre, asesor='herlinda', estatus='Sin estatus', asignado_at=ANTES
 
 
 # ------------------------------------------------------------------ regla pura
-def part(items, lib=(), inicio=INICIO):
-    return visibilidad.particionar(items, set(lib), inicio)
+def part(items, lib=(), inicio=INICIO, now=None):
+    return visibilidad.particionar(items, set(lib), inicio, now=now)
 
 
 def ids(lst):
@@ -66,10 +72,50 @@ def test_perdido_no_cuenta_como_pendiente():
     assert r['ocultos'] == [] and r['a_liberar'] == ['n1']
 
 
-def test_liberado_sin_estatus_sigue_visible_pero_bloquea_a_los_siguientes():
+def test_liberado_con_menos_de_24h_no_cuenta_como_pendiente_ni_bloquea_a_los_siguientes():
     items = [cli('n1', 'Liberado', asignado_at=DESPUES), cli('n2', 'Llegó después', asignado_at=DESPUES2)]
     r = part(items, lib={'n1'})
+    assert ids(r['visibles']) == ['n1', 'n2'] and r['ocultos'] == [] and r['pendientes'] == 0
+    assert r['a_liberar'] == ['n2']
+
+
+def test_liberado_que_cumple_24h_sin_avance_es_pendiente_sigue_visible_y_bloquea_a_los_siguientes():
+    manana = datetime(2026, 12, 3, 15, 0, tzinfo=CCS)  # n1 lleva 26 h; n2 (llegó a las 13:00 del 3-dic) menos de 24 h
+    items = [cli('n1', 'Liberado', asignado_at=DESPUES), cli('n2', 'Llegó después', asignado_at='2026-12-03T13:00:00-04:00')]
+    r = part(items, lib={'n1'}, now=manana)
     assert ids(r['visibles']) == ['n1'] and ids(r['ocultos']) == ['n2'] and r['pendientes'] == 1
+
+
+def test_sin_liberacion_previa_un_pendiente_de_24h_ya_retiene_a_los_nuevos():
+    # Caso Miriam/Reinelio: asignado hace más de 24 h, nunca hubo liberaciones.
+    r = part([cli('r1', 'Reinelio', asignado_at=DESPUES), cli('n2', 'Nuevo', asignado_at='2026-12-03T13:00:00-04:00')],
+             now=datetime(2026, 12, 3, 15, 0, tzinfo=CCS))
+    assert ids(r['visibles']) == ['r1'] and ids(r['ocultos']) == ['n2'] and r['pendientes'] == 1
+
+
+def test_candidato_de_24h_o_mas_sin_avance_no_se_oculta_es_el_pendiente():
+    r = part([cli('r1', 'Reinelio', asignado_at=DESPUES)], now=datetime(2026, 12, 3, 15, 0, tzinfo=CCS))
+    assert ids(r['visibles']) == ['r1'] and r['ocultos'] == [] and r['pendientes'] == 1 and r['a_liberar'] == []
+
+
+def test_limite_exacto_de_24h_cuenta_como_pendiente_y_antes_no():
+    desde = '2026-12-02T13:00:00-04:00'
+    justo = datetime(2026, 12, 3, 13, 0, tzinfo=CCS)
+    assert part([cli('a', 'A', asignado_at=desde)], now=justo)['pendientes'] == 1
+    assert part([cli('a', 'A', asignado_at=desde)], now=datetime(2026, 12, 3, 12, 59, tzinfo=CCS))['pendientes'] == 0
+
+
+def test_retenido_que_cumple_24h_pasa_a_ser_pendiente_y_se_ve():
+    items = [cli('v1', 'Viejo'), cli('n1', 'Retenido', asignado_at=DESPUES)]
+    assert ids(part(items)['ocultos']) == ['n1']
+    r = part(items, now=datetime(2026, 12, 3, 14, 0, tzinfo=CCS))
+    assert r['ocultos'] == [] and r['pendientes'] == 2
+
+
+def test_al_llegar_a_cero_pendientes_se_liberan_todos_los_retenidos():
+    items = [cli('v1', 'Viejo', estatus='Contactado'), cli('n1', 'Ret 1', asignado_at=DESPUES), cli('n2', 'Ret 2', asignado_at=DESPUES2)]
+    r = part(items)
+    assert r['ocultos'] == [] and r['a_liberar'] == ['n1', 'n2']
 
 
 def test_sin_fecha_o_sin_id_nunca_se_oculta():
@@ -141,15 +187,22 @@ def test_al_llegar_a_cero_aparecen_y_quedan_liberados(datos):
     assert liberadas() == ['n1']
 
 
-def test_liberado_no_se_vuelve_a_ocultar_y_el_siguiente_espera(datos):
+def test_liberado_no_se_vuelve_a_ocultar_y_el_siguiente_espera(datos, monkeypatch):
     datos['clientes'] = [cli('n1', 'Tania Nueva', asignado_at=DESPUES)]
     assert 'Tania Nueva' in lista('herlinda')  # 0 pendientes: se libera
+    # Con menos de 24 h sin avance, Tania liberada no cuenta como pendiente: la siguiente se ve.
     datos['clientes'].append(cli('n2', 'Carolina Siguiente', asignado_at=DESPUES2))
+    assert 'Carolina Siguiente' in lista('herlinda')
+    # Al día siguiente Tania cumple 24 h sin avance: es pendiente, sigue visible y la nueva espera.
+    manana = datetime(2026, 12, 3, 14, 30, tzinfo=CCS)
+    monkeypatch.setattr(portal_lib, 'ahora_caracas', lambda: manana)
+    datos['clientes'].append(cli('n3', 'Nueva de Hoy', asignado_at='2026-12-03T13:00:00-04:00'))
     html = lista('herlinda')
     assert 'Tania Nueva' in html            # sigue sin estatus, pero ya estaba liberada
-    assert 'Carolina Siguiente' not in html  # hasta que Tania tenga estatus
-    datos['clientes'][0].update(estatus='Buscando', estado='Buscando')
-    assert 'Carolina Siguiente' in lista('herlinda')
+    assert 'Nueva de Hoy' not in html       # hasta que Tania (y Carolina) tengan estatus
+    for c in datos['clientes'][:2]:
+        c.update(estatus='Buscando', estado='Buscando')
+    assert 'Nueva de Hoy' in lista('herlinda')
 
 
 def test_los_anteriores_a_la_activacion_siguen_visibles(datos):
@@ -330,3 +383,65 @@ def test_ver_como_ana_no_muestra_a_carolina_asignada_con_hora_de_toronto(datos, 
     c2 = cliente('ireida')
     assert 'Valeria Graterol' not in c2.get('/mis-clientes').get_data(as_text=True)
     assert liberadas() == []
+
+
+# ------------------------------------------------------------------ endpoint de solo lectura /admin/retenidos
+LLAVE = 'llave-retenidos-test'
+
+
+def _get(monkeypatch, url='/admin/retenidos', llave=LLAVE):
+    monkeypatch.setenv('PORTAL_SYNC_KEY', LLAVE)
+    h = {'X-Portal-Sync-Key': llave} if llave is not None else {}
+    return appmod.app.test_client().get(url, headers=h)
+
+
+def test_endpoint_exige_la_llave(datos, monkeypatch):
+    assert _get(monkeypatch, llave=None).status_code == 403
+    assert _get(monkeypatch, llave='otra').status_code == 403
+    monkeypatch.delenv('PORTAL_SYNC_KEY', raising=False)
+    assert appmod.app.test_client().get('/admin/retenidos', headers={'X-Portal-Sync-Key': 'x'}).status_code == 503
+
+
+def test_endpoint_devuelve_por_asesora_pendientes_retenidos_y_liberaciones(datos, monkeypatch):
+    datos['clientes'] = [
+        cli('v1', 'Pendiente de Herlinda'), cli('n1', 'Nuevo de Herlinda', asignado_at=DESPUES),
+        cli('n2', 'Otro Nuevo de Herlinda', asignado_at=DESPUES2),
+        cli('c1', 'Nuevo de Cristina', asesor='cristina', asignado_at=DESPUES),
+        cli('m1', 'Miriam con avance', asesor='miriam', estatus='Contactado'),
+    ]
+    appmod.q('INSERT INTO asignacion_liberadas (asesor_slug, cliente_id, liberada_at) VALUES (%s,%s,%s)',
+             ('cristina', 'x9', '2026-12-02T18:00:00+00:00'))
+    r = _get(monkeypatch)
+    assert r.status_code == 200
+    d = r.get_json()
+    a = d['asesoras']
+    assert d['activa'] is True
+    assert (a['herlinda']['sin_estatus_24h'], a['herlinda']['retenidos'], a['herlinda']['nuevas_menos_24h']) == (1, 2, 2)
+    assert (a['cristina']['sin_estatus_24h'], a['cristina']['retenidos']) == (0, 0)
+    assert a['cristina']['liberaciones']['total'] == 1
+    assert a['cristina']['liberaciones']['ultimas'][0]['cliente_id'] == 'x9'
+    assert (a['miriam']['sin_estatus_24h'], a['miriam']['retenidos']) == (0, 0)
+    assert 'pendientes_detalle' not in a['herlinda']
+    appmod.q('DELETE FROM asignacion_liberadas')
+
+
+def test_endpoint_no_libera_ni_escribe_y_filtra_asesoras_y_detalle(datos, monkeypatch):
+    datos['clientes'] = [cli('n1', 'Tania Nueva', asignado_at=DESPUES), cli('v2', 'Vieja', asesor='cristina')]
+    d = _get(monkeypatch, '/admin/retenidos?asesoras=herlinda,cristina&detalle=1').get_json()
+    assert set(d['asesoras']) == {'herlinda', 'cristina'}
+    assert d['asesoras']['herlinda']['retenidos'] == 0  # 0 pendientes: no hay nada retenido
+    assert d['asesoras']['cristina']['pendientes_detalle'][0]['id'] == 'v2'
+    assert liberadas() == []  # consultar no libera
+
+
+def test_endpoint_sin_clientes_de_una_asesora_pedida_devuelve_ceros(datos, monkeypatch):
+    d = _get(monkeypatch, '/admin/retenidos?asesoras=miriam').get_json()
+    assert d['asesoras']['miriam']['sin_estatus_24h'] == 0 and d['asesoras']['miriam']['retenidos'] == 0
+
+
+def test_endpoint_con_la_regla_apagada_no_reporta_retenidos(datos, monkeypatch):
+    monkeypatch.setenv('OCULTAR_NUEVOS', '0')
+    datos['clientes'] = [cli('v1', 'Vieja'), cli('n1', 'Nuevo', asignado_at=DESPUES)]
+    d = _get(monkeypatch).get_json()
+    assert d['activa'] is False and d['asesoras']['herlinda']['retenidos'] == 0
+    assert d['asesoras']['herlinda']['sin_estatus_24h'] == 1
