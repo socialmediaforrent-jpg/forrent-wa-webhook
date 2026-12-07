@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-MSG_INACTIVO = 'Usuario inactivo. No tienes acceso.'
+MSG_INACTIVO = 'Usuario Inactivo'
 
 # No se puede dejar sin acceso a la administración.
 PROTEGIDOS = frozenset({'jose'})

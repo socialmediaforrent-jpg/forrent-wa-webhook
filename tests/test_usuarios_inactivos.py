@@ -34,7 +34,8 @@ def test_inactivo_no_entra_aunque_la_clave_sea_buena():
     c, r = entra('ana', 'clave-ana')
     texto = r.get_data(as_text=True)
     assert r.status_code == 200
-    assert 'Usuario inactivo. No tienes acceso.' in texto
+    assert 'Usuario Inactivo' in texto
+    assert 'No tienes acceso' not in texto
     assert c.get('/portal').status_code == 302
 
 
