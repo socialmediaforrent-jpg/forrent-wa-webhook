@@ -104,11 +104,39 @@ if IS_PG:
     from psycopg.types.json import Jsonb
 
 
+def _conn_cerrada(c):
+    """True si la conexión guardada ya no sirve (p. ej. la base la cerró por mantenimiento)."""
+    try:
+        return bool(getattr(c, 'closed', False)) or bool(getattr(c, 'broken', False))
+    except Exception:
+        return True
+
+
+def _descartar_conn(attr):
+    c = getattr(_tls, attr, None)
+    setattr(_tls, attr, None)
+    if c is not None:
+        try:
+            c.close()
+        except Exception:
+            pass
+
+
+def _es_error_conexion(e):
+    """Errores de conexión caída de psycopg (OperationalError / InterfaceError), sin importar psycopg en SQLite."""
+    for k in type(e).__mro__:
+        if k.__name__ in ('OperationalError', 'InterfaceError') and (k.__module__ or '').startswith('psycopg'):
+            return True
+    return False
+
+
 def _conn():
     if _REUSE_DB:
         c = getattr(_tls, 'conn', None)
         if c is not None:
-            return c
+            if not _conn_cerrada(c):
+                return c
+            _descartar_conn('conn')
     if IS_PG:
         c = psycopg.connect(DB_URL, autocommit=True)
     else:
@@ -129,17 +157,26 @@ def q(sql, args=(), fetch=False):
     else:
         args = tuple(Jsonb(a) if isinstance(a, (dict, list)) else a for a in args)
     with _lock:
-        c = _conn()
-        try:
-            cur = c.execute(sql, args)
-            rows = cur.fetchall() if fetch else None
-            if not IS_PG: c.commit()
-            if rows is None: return None
-            cols = [d[0] for d in cur.description]
-            return [dict(zip(cols, r)) for r in rows]
-        finally:
-            if not _REUSE_DB:
-                c.close()
+        for intento in (1, 2):
+            c = _conn()
+            try:
+                cur = c.execute(sql, args)
+                rows = cur.fetchall() if fetch else None
+                if not IS_PG: c.commit()
+                if rows is None: return None
+                cols = [d[0] for d in cur.description]
+                return [dict(zip(cols, r)) for r in rows]
+            except Exception as e:
+                # Conexión reutilizada que la base cerró: se descarta y se reintenta UNA vez con una nueva.
+                # Con autocommit, una sentencia que falla por conexión caída no quedó aplicada.
+                if intento == 1 and _REUSE_DB and _es_error_conexion(e):
+                    log.warning('db: conexión cerrada, reconectando (%s)', type(e).__name__)
+                    _descartar_conn('conn')
+                    continue
+                raise
+            finally:
+                if not _REUSE_DB:
+                    c.close()
 
 
 def q_fondo(sql, args=(), fetch=False):
@@ -152,16 +189,27 @@ def q_fondo(sql, args=(), fetch=False):
     global _query_count
     _query_count += 1
     args = tuple(Jsonb(a) if isinstance(a, (dict, list)) else a for a in args)
-    c = getattr(_tls, 'sync_conn', None)
-    if c is None:
-        c = psycopg.connect(DB_URL, autocommit=True)
-        _tls.sync_conn = c
-    cur = c.execute(sql, args)
-    rows = cur.fetchall() if fetch else None
-    if rows is None:
-        return None
-    cols = [d[0] for d in cur.description]
-    return [dict(zip(cols, r)) for r in rows]
+    for intento in (1, 2):
+        c = getattr(_tls, 'sync_conn', None)
+        if c is not None and _conn_cerrada(c):
+            _descartar_conn('sync_conn')
+            c = None
+        if c is None:
+            c = psycopg.connect(DB_URL, autocommit=True)
+            _tls.sync_conn = c
+        try:
+            cur = c.execute(sql, args)
+            rows = cur.fetchall() if fetch else None
+        except Exception as e:
+            if intento == 1 and _es_error_conexion(e):
+                log.warning('db fondo: conexión cerrada, reconectando (%s)', type(e).__name__)
+                _descartar_conn('sync_conn')
+                continue
+            raise
+        if rows is None:
+            return None
+        cols = [d[0] for d in cur.description]
+        return [dict(zip(cols, r)) for r in rows]
 
 
 SERIAL = 'BIGSERIAL PRIMARY KEY' if IS_PG else 'INTEGER PRIMARY KEY AUTOINCREMENT'
