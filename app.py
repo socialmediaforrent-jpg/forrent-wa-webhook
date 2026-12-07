@@ -73,6 +73,7 @@ import visibilidad
 import planificador as planif
 import ghl_sync
 import clientes_sync
+import buscador_clientes
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(message)s')
 log = logging.getLogger('wa')
@@ -2870,6 +2871,7 @@ def _render_clientes(user, flash_ok='', flash_err='', form=None, status=200, *, 
         abrir=(request.args.get('abrir') or '').strip(),
         modo_prueba=not clientes_sync.escritura_habilitada(),
         nuevos_ocultos=None if de else getattr(g, 'nuevos_ocultos', None),
+        busqueda=buscador_clientes.indice(embudo, mostrar_asesor=user.get('role') == 'admin'),
     ))
     resp.status_code = status
     return resp
