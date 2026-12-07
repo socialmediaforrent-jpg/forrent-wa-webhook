@@ -4,7 +4,7 @@
 <section class="bus" role="search" aria-label="Buscar clientes" data-bus data-bus-asesor="{{ 1 if mostrar_asesor else 0 }}">
   <label class="bus-campo" for="bus-q">
     <svg class="bus-ico" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 20l-3.6-3.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-    <input id="bus-q" class="bus-input" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Buscar cliente, teléfono{{ ', código o asesor' if mostrar_asesor else ' o código' }}" aria-describedby="bus-estado" maxlength="80">
+    <input id="bus-q" class="bus-input" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="{{ 'Nombre, teléfono, código o asesor' if mostrar_asesor else 'Nombre, teléfono o código' }}" aria-describedby="bus-estado" maxlength="80">
     <button type="button" class="bus-x" data-bus-x aria-label="Borrar búsqueda" hidden>&times;</button>
   </label>
   <p class="bus-estado" id="bus-estado" role="status" aria-live="polite" hidden></p>
