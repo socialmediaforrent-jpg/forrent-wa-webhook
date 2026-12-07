@@ -142,3 +142,50 @@ def test_cada_resultado_tiene_su_tarjeta_para_abrir(datos):
     for e in indice_de(h):
         assert f'data-cid="{e["id"]}"' in h
         assert e['tile']
+
+
+# ------------------------------------------------------------------ deduplicar (un cliente por fila)
+def _e(cid, n, asesor='', tel='', at='', st='Visita agendada', **kw):
+    e = {'id': cid, 'n': n, 'st': st, 'et': 'Visitado', 'tel': bc.telefonos(tel), 'cod': '', 'inm': '', '_at': at}
+    if asesor:
+        e['as'] = asesor
+    e.update(kw)
+    return e
+
+
+def test_pedro_oviedo_dos_contactos_salen_una_sola_vez():
+    # Caso real 7-dic-2026: dos contactos GHL (tel. Venezuela y tel. España), misma casa, misma asesora.
+    a = _e('XBMhqYnwgW81XvvLTc5A', 'Pedro Oviedo', 'Ana I. Teixeira', '584228852850', '2026-11-23T13:36:33')
+    b = _e('UQXJljlmL7jZWLKFlbAa', 'Pedro Oviedo', 'Ana I. Teixeira', '34628784844', '2026-11-25T11:24:12')
+    out = bc.deduplicar([a, b])
+    assert len(out) == 1
+    assert out[0]['id'] == 'UQXJljlmL7jZWLKFlbAa'  # se queda el de asignación más reciente
+    # se puede buscar por cualquiera de los dos teléfonos
+    assert ids('8852850', out) == ['UQXJljlmL7jZWLKFlbAa']
+    assert ids('84844', out) == ['UQXJljlmL7jZWLKFlbAa']
+    assert ids('pedro', out) == ['UQXJljlmL7jZWLKFlbAa']
+
+
+def test_no_fusiona_nombres_cortos_ni_de_otra_asesora():
+    # Dos «José» de asesoras distintas y tres «.» no se mezclan (no son la misma persona).
+    filas = [
+        _e('j1', 'Jose', 'Ana I. Teixeira', at='2026-10-10'),
+        _e('j2', 'Jose', 'Antonio Pinto De Abreu', at='2026-10-19'),
+        _e('p1', '.', 'Cristina Paiva', at='2026-10-12'),
+        _e('p2', '.', 'Ana I. Teixeira', at='2026-11-02'),
+        _e('p3', '.', 'Miriam Margarita Acosta Ascanio', at='2026-11-20'),
+    ]
+    out = bc.deduplicar(filas)
+    assert [e['id'] for e in out] == ['j1', 'j2', 'p1', 'p2', 'p3']
+
+
+def test_indice_deduplica_por_nombre_y_asesor():
+    embudo = {'tiles': {'agendado': {'label': 'Visitado', 'clientes': [
+        {'id': 'a', 'nombre': 'Pedro Oviedo', 'asesor_nombre': 'Ana I. Teixeira', 'estatus': 'Visita agendada',
+         'fase': 'f3', 'telefono': '584228852850', 'asignado_at': '2026-11-23T13:36:33', 'info': {}},
+        {'id': 'b', 'nombre': 'Pedro Oviedo', 'asesor_nombre': 'Ana I. Teixeira', 'estatus': 'Visita agendada',
+         'fase': 'f3', 'telefono': '34628784844', 'asignado_at': '2026-11-25T11:24:12', 'info': {}},
+    ]}}}
+    idx = bc.indice(embudo, mostrar_asesor=True)
+    assert len(idx) == 1 and idx[0]['id'] == 'b' and idx[0]['as'].startswith('Ana')
+    assert '_at' not in idx[0]

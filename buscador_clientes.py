@@ -53,8 +53,83 @@ def _titulos(c) -> list:
     return out
 
 
+def clave_nombre(s) -> str:
+    """Misma idea que ``_nombre_clave`` del portal: minúsculas, sin acentos, espacios unificados."""
+    return ' '.join(norm(s).split())
+
+
+def _palabras_nombre(s) -> list:
+    """Palabras con letra (un «.» o un solo nombre genérico no sirven para fusionar)."""
+    return [t for t in clave_nombre(s).split() if any(c.isalpha() for c in t)]
+
+
+def _clave_grupo(e) -> tuple:
+    """Dos fichas del mismo cliente (p. ej. dos contactos GHL con otro teléfono) se agrupan juntas.
+
+    Solo se fusionan si el nombre tiene nombre y apellido (2+ palabras) y, si viene el asesor, es el mismo.
+    Así no se mezclan dos «José» o varios «.» de asesoras distintas.
+    """
+    pals = _palabras_nombre(e.get('n'))
+    if len(pals) < 2:
+        return ('id', e.get('id'))
+    return ('nom', ' '.join(pals), clave_nombre(e.get('as') or ''))
+
+
+def _parte_tel(e) -> list:
+    return [t for t in str(e.get('tel') or '').split() if t]
+
+
+def _fusionar(a, b):
+    """Conserva la ficha más reciente (asignado_at) y junta teléfonos, códigos y títulos."""
+    ta, tb = a.get('_at') or '', b.get('_at') or ''
+    keep, other = (b, a) if tb and tb > ta else (a, b)
+    out = dict(keep)
+    tels, seen = [], set()
+    for t in _parte_tel(keep) + _parte_tel(other):
+        if t not in seen:
+            seen.add(t)
+            tels.append(t)
+    out['tel'] = ' '.join(tels)
+    for campo in ('cod', 'inm'):
+        partes, seen = [], set()
+        for trozo in (keep.get(campo) or '').split() + (other.get(campo) or '').split():
+            if trozo not in seen:
+                seen.add(trozo)
+                partes.append(trozo)
+        if campo == 'inm':
+            # los títulos van con espacios; reconstruye de forma simple y recorta
+            textos = [x for x in ((keep.get('inm') or ''), (other.get('inm') or '')) if x]
+            unidos, visto = [], set()
+            for t in textos:
+                if t not in visto:
+                    visto.add(t)
+                    unidos.append(t)
+            out['inm'] = ' · '.join(unidos)[:120]
+        else:
+            out[campo] = ' '.join(partes)
+    return out
+
+
+def deduplicar(entradas) -> list:
+    """Una fila por cliente, como la lista unificada de Ofertas."""
+    grupos, orden = {}, []
+    for e in entradas or []:
+        k = _clave_grupo(e)
+        if k not in grupos:
+            grupos[k] = e
+            orden.append(k)
+        else:
+            grupos[k] = _fusionar(grupos[k], e)
+    out = []
+    for k in orden:
+        e = dict(grupos[k])
+        e.pop('_at', None)
+        out.append(e)
+    return out
+
+
 def indice(embudo, *, mostrar_asesor=False) -> list:
-    """Una entrada por cliente de las baldosas del embudo (cada cliente está en una sola baldosa)."""
+    """Una entrada por cliente de las baldosas del embudo, sin duplicar a la misma persona."""
     out, vistos = [], set()
     for tid, t in (embudo.get('tiles') or {}).items():
         for c in t.get('clientes') or []:
@@ -73,11 +148,12 @@ def indice(embudo, *, mostrar_asesor=False) -> list:
                 'tel': telefonos(c.get('telefono')),
                 'cod': ' '.join(_codigos(c)),
                 'inm': ' · '.join(_titulos(c))[:120],
+                '_at': str(c.get('asignado_at') or ''),
             }
             if mostrar_asesor:
                 e['as'] = asesor
             out.append(e)
-    return out
+    return deduplicar(out)
 
 
 def _campos(e) -> dict:
