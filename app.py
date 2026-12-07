@@ -74,6 +74,7 @@ import planificador as planif
 import ghl_sync
 import clientes_sync
 import buscador_clientes
+import usuarios_inactivos
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(message)s')
 log = logging.getLogger('wa')
@@ -309,6 +310,10 @@ def init_db():
         visibilidad.init(q)  # Nuevos ocultos hasta 0 sin estatus: asignacion_liberadas y regla_config (aditivas)
     except Exception:
         log.exception('visibilidad.init')
+    try:
+        usuarios_inactivos.init(q)  # Usuario inactivo: sin acceso (aditiva)
+    except Exception:
+        log.exception('usuarios_inactivos.init')
     try:
         ghl_sync.ensure_tables(q)
     except Exception:
@@ -813,6 +818,10 @@ def _real_user():
         return None
     # Si restableció o cambió la contraseña, las demás sesiones dejan de valer.
     if session.get('pwd_rev', 0) != portal_lib.pwd_rev(uid):
+        session.clear()
+        return None
+    # Usuario inactivo: la sesión abierta deja de valer.
+    if usuarios_inactivos.esta_inactivo(q, uid):
         session.clear()
         return None
     return user
@@ -3113,6 +3122,37 @@ def portal_sync():
     return jsonify({'ok': True, 'guardados': guardados, 'estado': _sync_resumen(), 'push': res_push})
 
 
+
+@app.get('/admin/usuarios-inactivos')
+def usuarios_inactivos_listar():
+    """Lista quién está marcado como Usuario inactivo. Solo lectura. Llave de sincronización."""
+    if not _sync_key_ok():
+        return jsonify({'error': 'forbidden'}), 403
+    return jsonify({'usuarios': usuarios_inactivos.listar(q)})
+
+
+@app.post('/admin/usuarios-inactivos')
+def usuarios_inactivos_fijar():
+    """Marca o reactiva un usuario. No borra usuarios ni clientes y no envía avisos."""
+    if not _sync_key_ok():
+        return jsonify({'error': 'forbidden'}), 403
+    body = request.get_json(silent=True) or {}
+    slug = (body.get('user') or body.get('slug') or '').strip().lower()
+    if 'inactivo' not in body:
+        return jsonify({'error': 'falta inactivo'}), 400
+    if not portal_lib.perfil_conocido(slug):
+        return jsonify({'error': 'usuario desconocido'}), 404
+    ok, err = usuarios_inactivos.fijar(
+        q, slug, bool(body.get('inactivo')),
+        motivo=(body.get('motivo') or '')[:300],
+        por=(body.get('por') or 'admin')[:80],
+    )
+    if not ok:
+        return jsonify({'error': err}), 400
+    return jsonify({'ok': True, 'user': slug, 'inactivo': bool(body.get('inactivo')),
+                    'usuarios': usuarios_inactivos.listar(q)})
+
+
 @app.get('/admin/portal-sync')
 def portal_sync_estado():
     if not _sync_key_ok():
@@ -3338,6 +3378,9 @@ def login():
                 _record_login_fail(usuario)
                 error = 'Usuario o contraseña incorrectos.'
                 log.info('login failed ip=%s user=%s', _client_ip(), usuario.lower())
+            elif usuarios_inactivos.esta_inactivo(q, found['user']):
+                error = usuarios_inactivos.MSG_INACTIVO
+                log.info('login blocked inactive user=%s', found['user'])
             else:
                 _clear_login_fails(usuario)
                 session.clear()
@@ -3500,6 +3543,9 @@ def olvide_contrasena():
         else:
             passwords.registrar_intento_reset(q, _client_ip(), ident)
             encontrado = _buscar_usuario_reset(ident)
+            if encontrado and usuarios_inactivos.esta_inactivo(q, encontrado['user']):
+                log.info('reset skipped inactive user=%s', encontrado['user'])
+                encontrado = None
             email = _email_reset_de(encontrado['user']) if encontrado else ''
             if encontrado and email:
                 _enviar_enlace(encontrado, email, passwords.TIPO_RESET)
@@ -3519,6 +3565,8 @@ def restablecer():
     raw = (request.values.get('token') or '').strip()
     row = passwords.buscar_token(q, raw)
     perfil = portal_lib.perfil_conocido(row['user_slug']) if row else None
+    if perfil and usuarios_inactivos.esta_inactivo(q, perfil['user']):
+        perfil = None
     if not passwords.token_vigente(row) or not perfil:
         return _panel_headers(make_response(render_template(
             'restablecer.html', invalido=True, invitacion=False, nombre='',
