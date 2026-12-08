@@ -100,8 +100,12 @@ def titulo_compartir(tipo, zona, precio):
     return f'{t} · {precio}' if precio else t
 
 
-def cargar():
+def cargar(items=None, fichas_db=None):
+    """items: filas de la base (vr_store.listar). Si es None, se lee data/venezuela_renace.json (respaldo).
+    fichas_db: fichas públicas creadas/modificadas desde el formulario (slug -> datos)."""
     d = _leer(RUTA_DATOS) or {}
+    if items is not None:
+        d = dict(d, inmuebles=items)
     publicos = {}
     for x in (_leer(RUTA_PUBLICOS) or []) if isinstance(_leer(RUTA_PUBLICOS), list) else []:
         if isinstance(x, dict) and x.get('slug'):
@@ -110,10 +114,19 @@ def cargar():
     for m in (_leer(RUTA_MAPA) or {}).get('fichas') or []:
         if m.get('codigo') and m.get('url_produccion'):
             mapa[str(m['codigo']).strip().upper()] = m['url_produccion']
+    for slug, fd in (fichas_db or {}).items():
+        if isinstance(fd, dict) and fd.get('slug'):
+            publicos.setdefault(slug, fd)
     filas = []
     for n_fila, it in enumerate(d.get('inmuebles') or [], 1):
         cod = str(it.get('codigo') or '').strip()
+        ficha = mapa.get(cod.upper(), '')
+        if it.get('id') and it.get('ficha_slug'):
+            ficha = 'https://online.grupoinmobiliarioforrent.com/inmueble/' + str(it['ficha_slug'])
+        elif not ficha and it.get('ficha_slug'):
+            ficha = 'https://online.grupoinmobiliarioforrent.com/inmueble/' + str(it['ficha_slug'])
         filas.append({
+            'id': it.get('id'),
             'n': n_fila,
             'codigo': cod,
             'fuente': _fuente(it.get('fuente')),
@@ -122,13 +135,21 @@ def cargar():
             'precio': _precio(it.get('precio_usd')),
             'reserva': _pct(it.get('reserva_pct')),
             'captador': it.get('captador') or '',
-            'ficha': mapa.get(cod.upper(), '') if ficha_valida(mapa.get(cod.upper(), '')) else '',
+            'ficha': ficha if ficha_valida(ficha) else '',
+            'piso': str(it.get('piso') or '').strip(),
+            'm2': str(it.get('m2') or '').strip(),
+            'hab': str(it.get('hab') or '').strip(),
+            'banos': str(it.get('banos') or '').strip(),
+            'puestos': str(it.get('puestos') or '').strip(),
+            'archivado_at': it.get('archivado_at') or '',
             'no_encontrado': it.get('en_fuente') is False,
             'nota': it.get('nota') or '',
             'alertas': [str(a) for a in (it.get('alertas') or []) if str(a).strip()],
         })
         f = filas[-1]
         f['foto'] = _foto(it, cod, f['ficha'], publicos)
+        if not f['foto'] and it.get('foto_db_id'):
+            f['foto'] = f"/inmueble-foto/{int(it['foto_db_id'])}?t=mini"
         f['titulo_compartir'] = titulo_compartir(f['tipo'], f['zona'], f['precio'])
         f['wa'] = ('https://wa.me/?text=' + quote(f"{f['titulo_compartir']}\n{f['ficha']}")) if f['ficha'] else ''
     return {

@@ -60,6 +60,7 @@ import passwords
 import portal_lib
 import inmueble_publico as inmueble_publico_lib
 import venezuela_renace
+import vr_store
 import mensajes
 import portales
 import bandeja
@@ -337,6 +338,10 @@ def init_db():
     except Exception:
         log.exception('redes_inmueble.init')
     try:
+        vr_store.init(q, IS_PG)  # Venezuela Renace: inmuebles, fotos y fichas públicas en la base (aditivas)
+    except Exception:
+        log.exception('vr_store.init')
+    try:
         carga.init(q, IS_PG)  # Carga única (PRUEBA): carga_inmuebles/carga_fotos/carga_log (aditivas)
     except Exception:
         log.exception('carga.init')
@@ -593,6 +598,9 @@ def _inmueble_publico_resp(html, status=200, cache='public, max-age=300'):
 def inmueble_publico(slug):
     """Página pública (sin login) de un inmueble para clientes: fotos y datos, sin datos del captador."""
     item = inmueble_publico_lib.buscar(slug)
+    db = _vr_ficha_db(slug)
+    if db:
+        item = dict(item or {}, **{k: v for k, v in db.items() if k != 'piso_auto'})
     if not item:
         return _inmueble_publico_resp(
             render_template('inmueble_publico_404.html', wa=inmueble_publico_lib.wa_general()), 404, 'no-store')
@@ -1001,7 +1009,7 @@ def require_login(fn):
 
 
 # Inventario solo abre Inmuebles (lista y ficha), ambas GET de solo lectura.
-INVENTARIO_ENDPOINTS = {'portal', 'inventario', 'inventario_ver', 'inventario_venezuela_renace', 'carga_cola', 'carga_revisar', 'carga_decidir', 'carga_foto',
+INVENTARIO_ENDPOINTS = {'portal', 'inventario', 'inventario_ver', 'inventario_venezuela_renace', 'vr_nuevo', 'vr_editar', 'vr_archivar', 'vr_restaurar', 'carga_cola', 'carga_revisar', 'carga_decidir', 'carga_foto',
                         'carga_kit', 'carga_agentiz', 'cambiar_contrasena'}
 # Quién ve el encargado (captador) y los portales en Inmuebles.
 ROLES_VER_ENCARGADO = ('admin', 'mercadeo', 'inventario')
@@ -4021,13 +4029,188 @@ def inventario():
     ))
 
 
+def _vr_ficha_db(slug):
+    """Ficha pública guardada en la base (creada o editada desde Venezuela Renace), o None."""
+    if not slug or len(slug) > 120 or not inmueble_publico_lib.SLUG_RE.match(slug):
+        return None
+    try:
+        return vr_store.ficha_db(q, slug)
+    except Exception:
+        return None
+
+
+def _vr_puede_editar():
+    """Agregar, editar y archivar en Venezuela Renace: solo admin (Presidencia) e Inventario."""
+    return g.user.get('role') in ('admin', 'inventario')
+
+
+def _vr_items(archivados=False):
+    try:
+        return vr_store.con_fotos(q, vr_store.listar(q, archivados=archivados)), vr_store.fichas_db_todas(q)
+    except Exception:
+        log.exception('venezuela renace: base no disponible, se usa el JSON del repo')
+        return (None if not archivados else []), {}
+
+
 @app.get('/inventario/venezuela-renace')
 @require_login
 def inventario_venezuela_renace():
-    """Submenú Inventario › Venezuela Renace (solo lectura). Mismos permisos que Inmuebles."""
+    """Submenú Inventario › Venezuela Renace. Datos en la base de la app. Edición solo admin e Inventario."""
+    items, fichas = _vr_items()
+    archivados = _vr_items(archivados=True)[0] if _vr_puede_editar() else []
     return _panel_headers(render_template(
-        'venezuela_renace.html', d=venezuela_renace.cargar(),
-        ver_captador=g.user['role'] in ROLES_VER_ENCARGADO))
+        'venezuela_renace.html', d=venezuela_renace.cargar(items, fichas),
+        archivados=venezuela_renace.cargar(archivados, fichas)['filas'] if archivados else [],
+        ver_captador=g.user['role'] in ROLES_VER_ENCARGADO, puede_editar=_vr_puede_editar(),
+        csrf=portal_lib.csrf_token(g.user) if _vr_puede_editar() else '',
+        ok=request.args.get('ok') or '', err=request.args.get('err') or ''))
+
+
+def _vr_guard():
+    if not _vr_puede_editar():
+        return _panel_headers(Response('Solo Presidencia e Inventario pueden modificar Venezuela Renace.\n', 403))
+    return None
+
+
+def _vr_csrf_ok():
+    return portal_lib.csrf_ok(g.user, request.form.get('csrf') or request.headers.get('X-CSRF-Token'))
+
+
+def _vr_volver(ok='', err=''):
+    qs = ('?ok=' + quote(ok)) if ok else (('?err=' + quote(err)) if err else '')
+    return redirect('/inventario/venezuela-renace' + qs)
+
+
+def _vr_fotos_del_form(iid):
+    """Sube archivos y descarga URLs pegadas. Devuelve lista de avisos."""
+    avisos = []
+    for fs in request.files.getlist('fotos'):
+        if not fs or not fs.filename:
+            continue
+        _, err = vr_store.agregar_foto(q, iid, fs.read(vr_store.FOTO_MAX_BYTES + 1), g.user['user'], 'subida')
+        if err:
+            avisos.append(f'{fs.filename}: {err}')
+    for u in vr_store.urls_de_texto(request.form.get('fotos_urls')):
+        data, err = vr_store.descargar_url(u)
+        if not err:
+            _, err = vr_store.agregar_foto(q, iid, data, g.user['user'], 'url')
+        if err:
+            avisos.append(err)
+    return avisos
+
+
+def _vr_form_render(item=None, f=None, err='', status=200):
+    fotos = vr_store.fotos(q, item['id']) if item else []
+    return _panel_headers(render_template(
+        'venezuela_renace_form.html', it=item, f=f or (item or {}), fotos=fotos, err=err,
+        csrf=portal_lib.csrf_token(g.user), ver_captador=True)), status
+
+
+@app.route('/inventario/venezuela-renace/nuevo', methods=['GET', 'POST'], endpoint='vr_nuevo')
+@require_login
+def vr_nuevo():
+    r = _vr_guard()
+    if r:
+        return r
+    if request.method == 'GET':
+        return _vr_form_render()
+    if not _vr_csrf_ok():
+        return _vr_form_render(f=request.form, err='La sesión expiró. Recarga la página.', status=400)
+    d, errs = vr_store.limpiar_form(request.form)
+    if not errs and vr_store.por_codigo(q, d['codigo']):
+        errs.append(f"Ya existe un inmueble con el código {d['codigo']} (puede estar archivado: revísalo en Archivados).")
+    if errs:
+        return _vr_form_render(f=request.form, err=' '.join(errs), status=400)
+    iid = vr_store.crear(q, d, g.user['user'])
+    avisos = _vr_fotos_del_form(iid)
+    msg = 'Inmueble agregado.'
+    if request.form.get('ficha_publica'):
+        _, m = vr_store.sincronizar_ficha(q, iid, g.user['user'])
+        msg += ' ' + m
+    if avisos:
+        return _vr_volver(err=msg + ' Fotos: ' + ' · '.join(avisos))
+    return _vr_volver(ok=msg)
+
+
+@app.route('/inventario/venezuela-renace/<int:iid>/editar', methods=['GET', 'POST'], endpoint='vr_editar')
+@require_login
+def vr_editar(iid):
+    r = _vr_guard()
+    if r:
+        return r
+    it = vr_store.uno(q, iid)
+    if not it:
+        abort(404)
+    if request.method == 'GET':
+        return _vr_form_render(it)
+    if not _vr_csrf_ok():
+        return _vr_form_render(it, f=request.form, err='La sesión expiró. Recarga la página.', status=400)
+    d, errs = vr_store.limpiar_form(request.form)
+    if not errs and any(int(x['id']) != iid for x in vr_store.por_codigo(q, d['codigo'])):
+        errs.append(f"Ya existe otro inmueble con el código {d['codigo']}.")
+    if errs:
+        return _vr_form_render(it, f=request.form, err=' '.join(errs), status=400)
+    antes = dict(it)
+    vr_store.actualizar(q, iid, d, g.user['user'])
+    avisos = _vr_fotos_del_form(iid)
+    for fid in request.form.getlist('quitar_foto'):
+        if fid.isdigit():
+            vr_store.quitar_foto(q, iid, int(fid), g.user['user'])
+    msg = 'Cambios guardados.'
+    if request.form.get('ficha_publica'):
+        _, m = vr_store.sincronizar_ficha(q, iid, g.user['user'], antes=antes)
+        msg += ' ' + m
+    if avisos:
+        return _vr_volver(err=msg + ' Fotos: ' + ' · '.join(avisos))
+    return _vr_volver(ok=msg)
+
+
+@app.route('/inventario/venezuela-renace/<int:iid>/archivar', methods=['GET', 'POST'], endpoint='vr_archivar')
+@require_login
+def vr_archivar(iid):
+    r = _vr_guard()
+    if r:
+        return r
+    it = vr_store.uno(q, iid)
+    if not it:
+        abort(404)
+    if request.method == 'GET':
+        return _panel_headers(render_template('venezuela_renace_archivar.html', it=it, csrf=portal_lib.csrf_token(g.user)))
+    if not _vr_csrf_ok():
+        return _vr_volver(err='La sesión expiró. Recarga la página.')
+    vr_store.archivar(q, iid, g.user['user'])
+    return _vr_volver(ok=f"Inmueble {it['codigo']} archivado. Puedes restaurarlo desde «Archivados».")
+
+
+@app.post('/inventario/venezuela-renace/<int:iid>/restaurar', endpoint='vr_restaurar')
+@require_login
+def vr_restaurar(iid):
+    r = _vr_guard()
+    if r:
+        return r
+    it = vr_store.uno(q, iid)
+    if not it:
+        abort(404)
+    if not _vr_csrf_ok():
+        return _vr_volver(err='La sesión expiró. Recarga la página.')
+    vr_store.restaurar(q, iid, g.user['user'])
+    return _vr_volver(ok=f"Inmueble {it['codigo']} restaurado.")
+
+
+@app.get('/inmueble-foto/<int:fid>', endpoint='vr_foto_publica')
+def vr_foto_publica(fid):
+    """Fotos de Venezuela Renace guardadas en la base (las mismas que muestra su ficha pública)."""
+    f = vr_store.foto(q, fid)
+    if not f:
+        abort(404)
+    t = request.args.get('t') or ''
+    data = f['mini'] if t == 'mini' else (f['og'] if t == 'og' and f.get('og') else f['grande'])
+    r = make_response(bytes(data))
+    r.headers['Content-Type'] = 'image/jpeg'
+    r.headers['Cache-Control'] = 'public, max-age=86400'
+    r.headers['X-Content-Type-Options'] = 'nosniff'
+    r.headers['X-Robots-Tag'] = 'noindex'
+    return r
 
 
 @app.get('/inventario/ver')

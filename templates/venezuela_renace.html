@@ -44,6 +44,15 @@
 .vr-fuente{color:#6b7280}
 .vr-acts{margin-top:10px}
 @media(max-width:420px){.vr-thumb{flex-basis:72px;width:72px;height:56px}}
+.vr-top{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:0 0 10px}
+.vr-btn{display:inline-flex;align-items:center;gap:6px;border:1px solid #d1d5db;background:#fff;color:#111;font:inherit;font-weight:700;font-size:13.5px;padding:8px 14px;border-radius:10px;cursor:pointer;text-decoration:none;min-height:38px}
+.vr-btn.pri{background:var(--naranja);border-color:var(--naranja);color:#fff}
+.vr-btn.del{color:#a3242b;border-color:#f1c0c3}
+.vr-acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.vr-acts form{margin:0}
+.vr-arch{margin-top:18px;background:#fff;border-radius:14px;padding:6px 12px;box-shadow:0 1px 3px rgba(16,24,40,.08)}
+.vr-arch summary{cursor:pointer;font-weight:700;padding:8px 0}
+.vr-arch .fila{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;border-top:1px solid #eceef2;padding:8px 0;font-size:14px}
 </style>
 {% endblock %}
 {% block body %}
@@ -53,6 +62,9 @@
   <a href="/inventario">Inmuebles</a>
   <a href="/inventario/venezuela-renace" class="on">Venezuela Renace ({{ d.filas|length }})</a>
 </nav>
+{% if ok %}<p class="alert ok">{{ ok }}</p>{% endif %}
+{% if err %}<p class="alert err" style="background:#fdecec;border-color:#f1c0c3;color:#a3242b">{{ err }}</p>{% endif %}
+{% if puede_editar %}<div class="vr-top"><a class="vr-btn pri" href="/inventario/venezuela-renace/nuevo">+ Agregar inmueble</a></div>{% endif %}
 <p class="lead" style="margin-top:0">Inmuebles que aceptan crédito hipotecario <b>Venezuela Renace</b>{% if d.filas %} · {{ d.n_reserva }} con % de reserva conocido · {{ d.n_ficha }} con ficha pública{% endif %}</p>
 
 {% macro vr_item(f) %}
@@ -73,10 +85,14 @@
       <dt>Tipo</dt><dd>{{ f.tipo or '—' }}</dd>
       <dt>Zona</dt><dd>{{ f.zona or '—' }}</dd>
       <dt>Precio</dt><dd><b>{{ f.precio or '—' }}</b></dd>
+      {% if f.m2 or f.hab or f.banos or f.puestos %}<dt>Distribución</dt><dd>{% set dist = [] %}{% if f.m2 %}{% set _ = dist.append(f.m2 ~ ' m²') %}{% endif %}{% if f.hab %}{% set _ = dist.append(f.hab ~ ' hab') %}{% endif %}{% if f.banos %}{% set _ = dist.append(f.banos ~ (' baño' if f.banos == '1' else ' baños')) %}{% endif %}{% if f.puestos %}{% set _ = dist.append('sin puesto' if f.puestos == '0' else f.puestos ~ (' puesto' if f.puestos == '1' else ' puestos')) %}{% endif %}{{ dist|join(' · ') }}</dd>{% endif %}
+      <dt>Piso</dt><dd>{{ f.piso or '—' }}</dd>
       <dt>% reserva</dt><dd>{% if f.reserva %}<span class="vr-badge">{{ f.reserva }}</span>{% else %}—{% endif %}</dd>
       {% if ver_captador %}<dt>Captador</dt><dd>{{ f.captador or '—' }}</dd>{% endif %}
     </dl>
-    <div class="vr-acts">{% if f.ficha %}<button type="button" class="vr-share" data-share data-url="{{ f.ficha }}" data-title="{{ f.titulo_compartir }}" data-wa="{{ f.wa }}">Compartir</button>{% else %}<button type="button" class="vr-share" disabled>Ficha pública pendiente</button>{% endif %}</div>
+    <div class="vr-acts">{% if f.ficha %}<button type="button" class="vr-share" data-share data-url="{{ f.ficha }}" data-title="{{ f.titulo_compartir }}" data-wa="{{ f.wa }}">Compartir</button>{% else %}<button type="button" class="vr-share" disabled>Ficha pública pendiente</button>{% endif %}
+      {% if puede_editar and f.id %}<a class="vr-btn" href="/inventario/venezuela-renace/{{ f.id }}/editar">Editar</a><a class="vr-btn del" href="/inventario/venezuela-renace/{{ f.id }}/archivar">Eliminar</a>{% endif %}
+    </div>
   </div>
 </details>
 {% endmacro %}
@@ -86,6 +102,17 @@
 <div class="vr-lista">
   {% for f in d.filas %}{{ vr_item(f) }}{% endfor %}
 </div>
+{% endif %}
+{% if puede_editar and archivados %}
+<details class="vr-arch">
+  <summary>Archivados ({{ archivados|length }})</summary>
+  {% for a in archivados %}
+  <div class="fila">
+    <span><b>{{ a.codigo }}</b> · {{ a.tipo }}{% if a.zona %} · {{ a.zona }}{% endif %}{% if a.precio %} · {{ a.precio }}{% endif %}</span>
+    <form method="post" action="/inventario/venezuela-renace/{{ a.id }}/restaurar"><input type="hidden" name="csrf" value="{{ csrf }}"><button type="submit" class="vr-btn">Restaurar</button></form>
+  </div>
+  {% endfor %}
+</details>
 {% endif %}
 {% if d.actualizado %}<p class="lead" style="font-size:12.5px;color:#7a8396;margin-top:14px">Actualizado: {{ d.actualizado }}</p>{% endif %}
 <div class="vr-pop" id="vr-pop" role="dialog" aria-modal="true" aria-labelledby="vr-pop-t">

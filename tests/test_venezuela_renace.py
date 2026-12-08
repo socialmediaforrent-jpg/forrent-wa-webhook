@@ -50,9 +50,9 @@ def test_lista_datos_ficha_publica_y_captador_solo_roles_autorizados(tmp_path, m
         {'codigo': '3849695823', 'fuente': 'rex', 'tipo': 'Apartamento', 'zona': 'Miravila', 'precio_usd': 80000, 'reserva_pct': 30, 'captador': 'Captador Uno'},
         {'codigo': 'XX-1', 'fuente': 'wasi', 'tipo': 'Casa', 'zona': 'Z', 'precio_usd': None, 'reserva_pct': None, 'en_fuente': False},
     ]}
-    p = tmp_path / 'vr.json'
-    p.write_text(json.dumps(datos), encoding='utf-8')
-    monkeypatch.setattr(vr, 'RUTA_DATOS', str(p))
+    import vr_store
+    monkeypatch.setattr(vr_store, 'con_fotos', lambda q, its: its)
+    monkeypatch.setattr(vr_store, 'listar', lambda q, archivados=False: [] if archivados else [dict(i) for i in datos['inmuebles']])
     h = cliente('jose').get(URL).get_data(as_text=True)
     assert '3849695823' in h and 'US$ 80.000' in h and '30 %' in h
     assert 'https://online.grupoinmobiliarioforrent.com/inmueble/apartamento-venta-miravila-ma2z7t' in h
