@@ -58,6 +58,7 @@ from flask import Flask, Response, abort, g, jsonify, make_response, redirect, r
 import notif
 import passwords
 import portal_lib
+import inmueble_publico as inmueble_publico_lib
 import mensajes
 import portales
 import bandeja
@@ -568,6 +569,34 @@ def app_build():
     r = make_response(jsonify({'build': APP_BUILD}))
     r.headers['Cache-Control'] = 'no-store'
     return r
+
+
+def _base_publica():
+    b = (os.environ.get('PUBLIC_BASE_URL') or '').strip().rstrip('/')
+    if b:
+        return b
+    u = request.host_url.rstrip('/')
+    return u if ('localhost' in u or '127.0.0.1' in u) else u.replace('http://', 'https://', 1)
+
+
+def _inmueble_publico_resp(html, status=200, cache='public, max-age=300'):
+    r = make_response(html, status)
+    r.headers['Cache-Control'] = cache
+    r.headers['X-Robots-Tag'] = 'noindex, nofollow'
+    r.headers['Referrer-Policy'] = 'same-origin'
+    r.headers['X-Content-Type-Options'] = 'nosniff'
+    return r
+
+
+@app.get('/inmueble/<slug>')
+def inmueble_publico(slug):
+    """Página pública (sin login) de un inmueble para clientes: fotos y datos, sin datos del captador."""
+    item = inmueble_publico_lib.buscar(slug)
+    if not item:
+        return _inmueble_publico_resp(
+            render_template('inmueble_publico_404.html', wa=inmueble_publico_lib.wa_general()), 404, 'no-store')
+    d = inmueble_publico_lib.preparar(item, _base_publica())
+    return _inmueble_publico_resp(render_template('inmueble_publico.html', d=d))
 
 
 @app.after_request
