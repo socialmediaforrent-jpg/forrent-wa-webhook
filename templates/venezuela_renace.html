@@ -10,6 +10,7 @@
 .vr-tabla td.num{white-space:nowrap;font-weight:700}
 .vr-badge{display:inline-block;background:#fff1e8;color:#c94f00;border-radius:99px;padding:2px 9px;font-size:12px;font-weight:700}
 .vr-warn{display:inline-block;background:#fdecec;color:#a3242b;border-radius:99px;padding:2px 9px;font-size:12px;font-weight:700}
+  .vr-nota{display:block;color:#6b7280;font-size:12px;margin-top:4px;max-width:260px;line-height:1.35}
 .vr-link{color:var(--naranja);font-weight:700;text-decoration:none}
 .vr-cards{display:none}
 @media(max-width:760px){.vr-wrap{display:none}.vr-cards{display:grid;gap:10px}.vr-card{background:#fff;border-radius:14px;padding:12px 14px;box-shadow:0 1px 3px rgba(16,24,40,.08)}.vr-card dl{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;margin:6px 0 0;font-size:14px}.vr-card dt{color:#6b7280}.vr-card dd{margin:0}}
@@ -44,7 +45,7 @@
   <tbody>
   {% for f in d.filas %}
     <tr>
-      <td><b>{{ f.codigo }}</b>{% if f.no_encontrado %}<br><span class="vr-warn">No aparece en {{ f.fuente or 'Rex/Wasi' }}</span>{% endif %}</td>
+      <td><b>{{ f.codigo }}</b>{% if f.no_encontrado %}<br><span class="vr-warn">No aparece en {{ f.fuente or 'Rex/Wasi' }}</span>{% endif %}{% for a in f.alertas %}<br><span class="vr-warn">{{ a }}</span>{% endfor %}{% if f.nota %}<br><span class="vr-nota">{{ f.nota }}</span>{% endif %}</td>
       <td>{{ f.fuente }}</td><td>{{ f.tipo }}</td><td>{{ f.zona }}</td>
       <td class="num">{{ f.precio }}</td>
       <td>{% if f.reserva %}<span class="vr-badge">{{ f.reserva }}</span>{% else %}<span style="color:#8a93a3">—</span>{% endif %}</td>
@@ -59,7 +60,7 @@
   {% for f in d.filas %}
   <div class="vr-card">
     <b>{{ f.codigo }}</b> <span style="color:#6b7280">· {{ f.fuente }}</span>
-    {% if f.no_encontrado %}<br><span class="vr-warn">No aparece en {{ f.fuente or 'Rex/Wasi' }}</span>{% endif %}
+    {% if f.no_encontrado %}<br><span class="vr-warn">No aparece en {{ f.fuente or 'Rex/Wasi' }}</span>{% endif %}{% for a in f.alertas %}<br><span class="vr-warn">{{ a }}</span>{% endfor %}{% if f.nota %}<br><span class="vr-nota">{{ f.nota }}</span>{% endif %}
     <dl>
       <dt>Tipo</dt><dd>{{ f.tipo or '—' }}</dd>
       <dt>Zona</dt><dd>{{ f.zona or '—' }}</dd>
