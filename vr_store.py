@@ -26,7 +26,11 @@ import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 
-from PIL import Image, ImageFilter, ImageOps
+
+try:
+    from PIL import Image, ImageFilter, ImageOps
+except ImportError:   # sin Pillow no se pueden procesar fotos; el resto de Venezuela Renace sigue funcionando
+    Image = ImageFilter = ImageOps = None
 
 _BASE = os.path.dirname(os.path.abspath(__file__))
 RUTA_JSON = os.path.join(_BASE, 'data', 'venezuela_renace.json')
@@ -280,6 +284,8 @@ def agregar_foto(q, iid, data, por, origen='subida'):
         return None, 'Solo fotos JPG, PNG o WEBP.'
     if len(data) > FOTO_MAX_BYTES:
         return None, 'Cada foto puede pesar hasta 15 MB.'
+    if Image is None:
+        return None, 'El servidor no puede procesar fotos (falta Pillow).'
     try:
         im = Image.open(io.BytesIO(data))
         im.load()
