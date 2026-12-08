@@ -1,3 +1,4 @@
+import re
 """Submenú Inventario › Venezuela Renace: solo lectura, mismos permisos que Inmuebles, datos de un JSON editable."""
 import hashlib
 import json
@@ -61,3 +62,30 @@ def test_lista_datos_ficha_publica_y_captador_solo_roles_autorizados(tmp_path, m
     assert 'Captador Uno' not in h2                 # asesora no lo ve, igual que en Inmuebles
     h3 = cliente('inventario').get(URL).get_data(as_text=True)
     assert 'Captador Uno' in h3
+
+
+def test_filas_contraidas_numeradas_con_foto(tmp_path, monkeypatch, inv_pw):
+    h = cliente('jose').get(URL).get_data(as_text=True)
+    assert h.count('<details class="vr-item">') == 13
+    assert '<details class="vr-item" open' not in h          # todas contraídas
+    nums = re.findall(r'<span class="vr-num">(\d+)</span>', h)
+    assert nums == [str(i) for i in range(1, 14)]
+    assert h.count('class="vr-thumb"') + h.count('vr-thumb vr-nofoto') == 13
+    assert h.count('Sin foto') == 0                            # los 13 tienen foto (portada de su ficha pública)
+    assert h.count('Ficha pública pendiente') == 0
+    assert '/static/inmuebles/apartamento-venta-la-california-norte-6sc699/t_01.jpg' in h
+
+
+def test_datos_inventario_8dic(inv_pw):
+    d = {f['codigo']: f for f in vr.cargar()['filas']}
+    esperado = {'324255': 'US$ 75.000', '5300523707': 'US$ 89.000', '4818374921': 'US$ 75.000',
+                'LU030': 'US$ 98.000', '2998172728': 'US$ 65.000'}
+    for cod, precio in esperado.items():
+        assert d[cod]['precio'] == precio, cod
+        assert d[cod]['ficha'] and d[cod]['foto'], cod
+    assert not any('caída' in a.lower() for a in d['4818374921']['alertas'])
+    h = cliente('jose').get(URL).get_data(as_text=True)
+    assert 'Posible caída' not in h
+    h2 = cliente('herlinda').get(URL).get_data(as_text=True)
+    for nombre in ('Keila Quiroz', 'Edilia Gonzalez', 'Yanni Alvarez', 'Lenismar Uztariz', 'Celina Vergara'):
+        assert nombre in h and nombre not in h2          # captador solo para roles autorizados

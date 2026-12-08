@@ -1,0 +1,3 @@
+Fotos propias para la miniatura de Venezuela Renace.
+Para cargar una foto: guarda aquí <codigo>.jpg (p. ej. 324255.jpg), o pon "foto": "<archivo>" en ese inmueble de data/venezuela_renace.json.
+Si no hay foto propia se usa la portada de la ficha pública; si tampoco hay, se muestra «Sin foto».
