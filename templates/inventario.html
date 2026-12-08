@@ -28,6 +28,7 @@
   {% for k in ('propias', 'aliados', 'empresa') %}
   <a href="/inventario?lista={{ k }}" class="{{ 'on' if lista==k else '' }}">{{ listas[k] }}{% if k=='propias' %} ({{ n_propio }}){% elif k=='aliados' %} ({{ n_alianza }}){% else %} ({{ n_propio + n_alianza }}){% endif %}</a>
   {% endfor %}
+  <a href="/inventario/venezuela-renace">Venezuela Renace</a>
 </nav>
 <div class="wz-res">
   <span><b>{{ filas|length }}</b> resultados <span style="color:#8a93a3">· {{ listas[lista] }}</span></span>

@@ -1,0 +1,65 @@
+{% extends 'base.html' %}
+{% set nav='inventario' %}
+{% block title %}Venezuela Renace · Inventario{% endblock %}
+{% block extra_head %}
+<link rel="stylesheet" href="{{ static_v('inmuebles.css') }}">
+<style>
+.vr-tabla{width:100%;border-collapse:collapse;background:#fff;border-radius:14px;overflow:hidden;box-shadow:0 1px 3px rgba(16,24,40,.08)}
+.vr-tabla th,.vr-tabla td{padding:10px 12px;text-align:left;border-bottom:1px solid #eceef2;font-size:14px;vertical-align:top}
+.vr-tabla th{background:#faf7f4;font-size:12.5px;color:#5b6472;text-transform:uppercase;letter-spacing:.02em}
+.vr-tabla td.num{white-space:nowrap;font-weight:700}
+.vr-badge{display:inline-block;background:#fff1e8;color:#c94f00;border-radius:99px;padding:2px 9px;font-size:12px;font-weight:700}
+.vr-warn{display:inline-block;background:#fdecec;color:#a3242b;border-radius:99px;padding:2px 9px;font-size:12px;font-weight:700}
+.vr-link{color:var(--naranja);font-weight:700;text-decoration:none}
+.vr-cards{display:none}
+@media(max-width:760px){.vr-wrap{display:none}.vr-cards{display:grid;gap:10px}.vr-card{background:#fff;border-radius:14px;padding:12px 14px;box-shadow:0 1px 3px rgba(16,24,40,.08)}.vr-card dl{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;margin:6px 0 0;font-size:14px}.vr-card dt{color:#6b7280}.vr-card dd{margin:0}}
+</style>
+{% endblock %}
+{% block body %}
+<div class="page-row"><h1 class="page">Captaciones For Rent</h1></div>
+{% if copia_prueba %}<div class="wz-proto">{{ copia_prueba }}</div>{% endif %}
+<nav class="tabs" aria-label="Secciones de Inventario">
+  <a href="/inventario">Inmuebles</a>
+  <a href="/inventario/venezuela-renace" class="on">Venezuela Renace ({{ d.filas|length }})</a>
+</nav>
+<p class="lead" style="margin-top:0">Inmuebles que aceptan crédito hipotecario <b>Venezuela Renace</b>{% if d.filas %} · {{ d.n_reserva }} con % de reserva conocido · {{ d.n_ficha }} con ficha pública{% endif %}</p>
+
+{% if not d.filas %}
+<div class="empty">Todavía no hay inmuebles cargados en Venezuela Renace. Cuando llegue el listado se carga en <code>data/venezuela_renace.json</code>.</div>
+{% else %}
+<div class="vr-wrap">
+<table class="vr-tabla">
+  <thead><tr><th>Código</th><th>Fuente</th><th>Tipo</th><th>Zona</th><th>Precio</th><th>% reserva</th>{% if ver_captador %}<th>Captador</th>{% endif %}<th>Ficha pública</th></tr></thead>
+  <tbody>
+  {% for f in d.filas %}
+    <tr>
+      <td><b>{{ f.codigo }}</b>{% if f.no_encontrado %}<br><span class="vr-warn">No aparece en {{ f.fuente or 'Rex/Wasi' }}</span>{% endif %}</td>
+      <td>{{ f.fuente }}</td><td>{{ f.tipo }}</td><td>{{ f.zona }}</td>
+      <td class="num">{{ f.precio }}</td>
+      <td>{% if f.reserva %}<span class="vr-badge">{{ f.reserva }}</span>{% else %}<span style="color:#8a93a3">—</span>{% endif %}</td>
+      {% if ver_captador %}<td>{{ f.captador or '—' }}</td>{% endif %}
+      <td>{% if f.ficha %}<a class="vr-link" href="{{ f.ficha }}" target="_blank" rel="noopener">Ver ficha</a>{% else %}<span style="color:#8a93a3">Sin ficha</span>{% endif %}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+<div class="vr-cards">
+  {% for f in d.filas %}
+  <div class="vr-card">
+    <b>{{ f.codigo }}</b> <span style="color:#6b7280">· {{ f.fuente }}</span>
+    {% if f.no_encontrado %}<br><span class="vr-warn">No aparece en {{ f.fuente or 'Rex/Wasi' }}</span>{% endif %}
+    <dl>
+      <dt>Tipo</dt><dd>{{ f.tipo or '—' }}</dd>
+      <dt>Zona</dt><dd>{{ f.zona or '—' }}</dd>
+      <dt>Precio</dt><dd><b>{{ f.precio or '—' }}</b></dd>
+      <dt>% reserva</dt><dd>{% if f.reserva %}<span class="vr-badge">{{ f.reserva }}</span>{% else %}—{% endif %}</dd>
+      {% if ver_captador %}<dt>Captador</dt><dd>{{ f.captador or '—' }}</dd>{% endif %}
+      <dt>Ficha</dt><dd>{% if f.ficha %}<a class="vr-link" href="{{ f.ficha }}" target="_blank" rel="noopener">Ver ficha pública</a>{% else %}Sin ficha{% endif %}</dd>
+    </dl>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+{% if d.actualizado %}<p class="lead" style="font-size:12.5px;color:#7a8396;margin-top:14px">Actualizado: {{ d.actualizado }}</p>{% endif %}
+{% endblock %}

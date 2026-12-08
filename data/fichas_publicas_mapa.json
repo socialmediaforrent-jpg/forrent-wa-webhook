@@ -1,0 +1,179 @@
+{
+ "nota": "PRIVADO (uso interno): código Rex/Wasi -> ficha pública. Copia de config/inmuebles_publicos.json de la caja. Actualizar cuando se publique una ficha nueva.",
+ "fichas": [
+  {
+   "codigo": "3849695823",
+   "fuente": "rex",
+   "slug": "apartamento-venta-miravila-ma2z7t",
+   "url_produccion": "https://online.grupoinmobiliarioforrent.com/inmueble/apartamento-venta-miravila-ma2z7t"
+  },
+  {
+   "codigo": "MF-017",
+   "fuente": "rex",
+   "slug": "apartamento-venta-baralt-cht3zm",
+   "url_produccion": "https://online.grupoinmobiliarioforrent.com/inmueble/apartamento-venta-baralt-cht3zm"
+  },
+  {
+   "codigo": "580435858",
+   "fuente": "rex",
+   "slug": "apartamento-venta-la-california-norte-3vh66k",
+   "url_produccion": "https://online.grupoinmobiliarioforrent.com/inmueble/apartamento-venta-la-california-norte-3vh66k"
+  },
+  {
+   "codigo": "4292412315",
+   "fuente": "rex",
+   "slug": "apartamento-venta-la-california-norte-6sc699",
+   "url_produccion": "https://online.grupoinmobiliarioforrent.com/inmueble/apartamento-venta-la-california-norte-6sc699"
+  },
+  {
+   "codigo": "5451575250",
+   "fuente": "rex",
+   "slug": "apartamento-venta-chacao-4v9rvf",
+   "url_produccion": "https://online.grupoinmobiliarioforrent.com/inmueble/apartamento-venta-chacao-4v9rvf"
+  },
+  {
+   "codigo": "4948941644",
+   "fuente": "rex",
+   "slug": "apartamento-venta-monte-alto-baruta-urakqq",
+   "url_produccion": "https://online.grupoinmobiliarioforrent.com/inmueble/apartamento-venta-monte-alto-baruta-urakqq"
+  },
+  {
+   "codigo": "33614868",
+   "fuente": "rex",
+   "slug": "penthouse-venta-santa-rosalia-zeggn9",
+   "url_produccion": "https://online.grupoinmobiliarioforrent.com/inmueble/penthouse-venta-santa-rosalia-zeggn9"
+  },
+  {
+   "codigo": "CAJ007",
+   "fuente": "rex",
+   "slug": "apartamento-venta-mariperez-2jvku7",
+   "url_produccion": "https://online.grupoinmobiliarioforrent.com/inmueble/apartamento-venta-mariperez-2jvku7"
+  },
+  {
+   "codigo": "4292913505",
+   "fuente": "rex",
+   "slug": "apartamento-venta-monte-alto-baruta-xpgbzs",
+   "url_produccion": "https://online.grupoinmobiliarioforrent.com/inmueble/apartamento-venta-monte-alto-baruta-xpgbzs"
+  },
+  {
+   "codigo": "4292252327",
+   "fuente": "rex",
+   "slug": "apartamento-venta-monte-alto-baruta-zgweah",
+   "url_produccion": "https://online.grupoinmobiliarioforrent.com/inmueble/apartamento-venta-monte-alto-baruta-zgweah"
+  },
+  {
+   "codigo": "4781980729",
+   "fuente": "rex",
+   "slug": "apartamento-venta-valle-abajo-w56dam",
+   "url_produccion": "https://online.grupoinmobiliarioforrent.com/inmueble/apartamento-venta-valle-abajo-w56dam"
+  },
+  {
+   "codigo": "5287121054",
+   "fuente": "rex",
+   "slug": "apartamento-venta-andres-bello-m2vgs8",
+   "url_produccion": "https://online.grupoinmobiliarioforrent.com/inmueble/apartamento-venta-andres-bello-m2vgs8"
+  },
+  {
+   "codigo": "3461420211",
+   "fuente": "rex",
+   "slug": "penthouse-venta-quinta-crespo-hfr7g9",
+   "url_produccion": "https://online.grupoinmobiliarioforrent.com/inmueble/penthouse-venta-quinta-crespo-hfr7g9"
+  },
+  {
+   "codigo": "4905191455",
+   "fuente": "rex",
+   "slug": "apartamento-venta-centro-de-caracas-2qpa7t",
+   "url_produccion": "https://online.grupoinmobiliarioforrent.com/inmueble/apartamento-venta-centro-de-caracas-2qpa7t"
+  },
+  {
+   "codigo": "5804881648",
+   "fuente": "rex",
+   "slug": "apartamento-venta-la-california-norte-7w45xs",
+   "url_produccion": "https://online.grupoinmobiliarioforrent.com/inmueble/apartamento-venta-la-california-norte-7w45xs"
+  },
+  {
+   "codigo": "4292801350",
+   "fuente": "rex",
+   "slug": "apartamento-venta-la-california-norte-jr8nt8",
+   "url_produccion": "https://online.grupoinmobiliarioforrent.com/inmueble/apartamento-venta-la-california-norte-jr8nt8"
+  },
+  {
+   "codigo": "4934562124",
+   "fuente": "rex",
+   "slug": "apartamento-venta-la-california-sucre-xffv2m",
+   "url_produccion": "https://online.grupoinmobiliarioforrent.com/inmueble/apartamento-venta-la-california-sucre-xffv2m"
+  },
+  {
+   "codigo": "350125",
+   "fuente": "rex",
+   "slug": "apartamento-venta-los-caobos-u8b838",
+   "url_produccion": "https://online.grupoinmobiliarioforrent.com/inmueble/apartamento-venta-los-caobos-u8b838"
+  },
+  {
+   "codigo": "531035423",
+   "fuente": "rex",
+   "slug": "apartamento-venta-parque-caiza-synuay",
+   "url_produccion": "https://online.grupoinmobiliarioforrent.com/inmueble/apartamento-venta-parque-caiza-synuay"
+  },
+  {
+   "codigo": "10010413",
+   "fuente": "wasi",
+   "slug": "apartaestudio-venta-el-bosque-chacao-9exufk",
+   "url_produccion": "https://online.grupoinmobiliarioforrent.com/inmueble/apartaestudio-venta-el-bosque-chacao-9exufk"
+  },
+  {
+   "codigo": "10462816",
+   "fuente": "wasi",
+   "slug": "apartamento-suite-venta-la-boyera-h74pk3",
+   "url_produccion": "https://online.grupoinmobiliarioforrent.com/inmueble/apartamento-suite-venta-la-boyera-h74pk3"
+  },
+  {
+   "codigo": "10500386",
+   "fuente": "wasi",
+   "slug": "apartamento-venta-palo-verde-hegqz2",
+   "url_produccion": "https://online.grupoinmobiliarioforrent.com/inmueble/apartamento-venta-palo-verde-hegqz2"
+  },
+  {
+   "codigo": "10530436",
+   "fuente": "wasi",
+   "slug": "apartamento-venta-alta-florida-37xpx8",
+   "url_produccion": "https://online.grupoinmobiliarioforrent.com/inmueble/apartamento-venta-alta-florida-37xpx8"
+  },
+  {
+   "codigo": "10568781",
+   "fuente": "wasi",
+   "slug": "apartamento-venta-parque-caiza-c7hd7j",
+   "url_produccion": "https://online.grupoinmobiliarioforrent.com/inmueble/apartamento-venta-parque-caiza-c7hd7j"
+  },
+  {
+   "codigo": "10608942",
+   "fuente": "wasi",
+   "slug": "apartamento-venta-quinta-crespo-24cqts",
+   "url_produccion": "https://online.grupoinmobiliarioforrent.com/inmueble/apartamento-venta-quinta-crespo-24cqts"
+  },
+  {
+   "codigo": "10614855",
+   "fuente": "wasi",
+   "slug": "apartamento-venta-las-acacias-a78r66",
+   "url_produccion": "https://online.grupoinmobiliarioforrent.com/inmueble/apartamento-venta-las-acacias-a78r66"
+  },
+  {
+   "codigo": "10621720",
+   "fuente": "wasi",
+   "slug": "apartamento-venta-el-paraiso-ecrt8k",
+   "url_produccion": "https://online.grupoinmobiliarioforrent.com/inmueble/apartamento-venta-el-paraiso-ecrt8k"
+  },
+  {
+   "codigo": "9970482",
+   "fuente": "wasi",
+   "slug": "apartamento-venta-baralt-r3cfqd",
+   "url_produccion": "https://online.grupoinmobiliarioforrent.com/inmueble/apartamento-venta-baralt-r3cfqd"
+  },
+  {
+   "codigo": "9983545",
+   "fuente": "wasi",
+   "slug": "apartamento-venta-el-paraiso-83wxv2",
+   "url_produccion": "https://online.grupoinmobiliarioforrent.com/inmueble/apartamento-venta-el-paraiso-83wxv2"
+  }
+ ]
+}
