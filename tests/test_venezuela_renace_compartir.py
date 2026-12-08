@@ -9,12 +9,17 @@ sys.path.insert(0, ROOT)
 
 from test_bandeja import appmod  # noqa: E402
 import venezuela_renace as vr  # noqa: E402
+import vr_store  # noqa: E402
+
+
+def usar_items(monkeypatch, items):
+    """Los datos viven en la base: estas pruebas inyectan la lista directamente."""
+    monkeypatch.setattr(vr_store, 'con_fotos', lambda q, its: its)
+    monkeypatch.setattr(vr_store, 'listar', lambda q, archivados=False: [] if archivados else [dict(i) for i in items])
 
 
 def _render(tmp_path, monkeypatch, items, mapa=None):
-    p = tmp_path / 'vr.json'
-    p.write_text(json.dumps({'inmuebles': items}), encoding='utf-8')
-    monkeypatch.setattr(vr, 'RUTA_DATOS', str(p))
+    usar_items(monkeypatch, items)
     if mapa is not None:
         m = tmp_path / 'mapa.json'
         m.write_text(json.dumps({'fichas': mapa}), encoding='utf-8')

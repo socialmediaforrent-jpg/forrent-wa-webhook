@@ -1,0 +1,66 @@
+{% extends 'base.html' %}
+{% set nav='inventario' %}
+{% block title %}{{ 'Editar' if it else 'Agregar' }} inmueble · Venezuela Renace{% endblock %}
+{% block extra_head %}
+<style>
+.vrf{background:#fff;border-radius:14px;padding:14px;box-shadow:0 1px 3px rgba(16,24,40,.08);display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.vrf .wide{grid-column:1/-1}
+.vrf label{display:flex;flex-direction:column;gap:4px;font-size:13.5px;font-weight:600;color:#374151}
+.vrf input,.vrf select,.vrf textarea{font:inherit;font-weight:400;padding:10px;border:1px solid #d1d5db;border-radius:10px;background:#fff;min-height:42px;box-sizing:border-box;width:100%}
+.vrf .hint{font-weight:400;color:#6b7280;font-size:12px}
+.vrf h2{margin:6px 0 0;font-size:15px}
+.vrf-fotos{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px}
+.vrf-fotos figure{margin:0;position:relative}
+.vrf-fotos img{width:100%;height:84px;object-fit:cover;border-radius:10px;display:block}
+.vrf-fotos label{flex-direction:row;align-items:center;gap:6px;font-size:12.5px;margin-top:4px}
+.vrf-fotos input{min-height:auto;width:auto}
+.vrf .chk{flex-direction:row;align-items:flex-start;gap:8px;font-weight:600}
+.vrf .chk input{width:auto;min-height:auto;margin-top:3px}
+.vrf-acts{display:flex;gap:8px;flex-wrap:wrap}
+.vrf button,.vrf .sec{font:inherit;font-weight:700;padding:10px 18px;border-radius:10px;border:0;background:var(--naranja);color:#fff;cursor:pointer;text-decoration:none;min-height:42px;display:inline-flex;align-items:center}
+.vrf .sec{background:#fff;color:#111;border:1px solid #d1d5db}
+@media(max-width:560px){.vrf{grid-template-columns:1fr}}
+</style>
+{% endblock %}
+{% block body %}
+<p class="back"><a href="/inventario/venezuela-renace">← Venezuela Renace</a></p>
+<h1 class="page">{{ 'Editar inmueble' if it else 'Agregar inmueble' }} · Venezuela Renace</h1>
+{% if err %}<p class="alert" style="background:#fdecec;border-color:#f1c0c3;color:#a3242b">{{ err }}</p>{% endif %}
+<form class="vrf" method="post" enctype="multipart/form-data">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div><label>Código <input name="codigo" required maxlength="40" value="{{ f.get('codigo') or '' }}"></label></div>
+  <div><label>Fuente
+    <select name="fuente">{% set fu = (f.get('fuente') or 'rex')|lower %}
+      <option value="rex" {{ 'selected' if fu == 'rex' }}>Rex</option>
+      <option value="wasi" {{ 'selected' if fu == 'wasi' }}>Wasi</option>
+      <option value="otra" {{ 'selected' if fu not in ('rex', 'wasi') }}>Otra</option>
+    </select></label></div>
+  <div><label>Tipo <input name="tipo" maxlength="80" value="{{ f.get('tipo') or '' }}" placeholder="Apartamento"></label></div>
+  <div><label>Zona <input name="zona" maxlength="120" value="{{ f.get('zona') or '' }}"></label></div>
+  <div><label>Precio US$ <input name="precio_usd" inputmode="decimal" value="{{ f.get('precio_usd') or '' }}" placeholder="75000"></label></div>
+  <div><label>m² <input name="m2" inputmode="decimal" value="{{ f.get('m2') or '' }}"></label></div>
+  <div><label>Habitaciones <input name="hab" maxlength="40" value="{{ f.get('hab') or '' }}"></label></div>
+  <div><label>Baños <input name="banos" maxlength="40" value="{{ f.get('banos') or '' }}"></label></div>
+  <div><label>Puestos <input name="puestos" maxlength="40" value="{{ f.get('puestos') if f.get('puestos') is not none else '' }}" placeholder="0 = sin puesto"></label></div>
+  <div><label>Piso <input name="piso" maxlength="80" value="{{ f.get('piso') or '' }}" placeholder="Piso 5 de 9"></label></div>
+  <div><label>% de reserva <input name="reserva" maxlength="80" value="{{ f.get('reserva') or f.get('reserva_pct') or '' }}" placeholder="5% o 10%"><span class="hint">Texto libre, solo si se conoce.</span></label></div>
+  <div><label>Captador <input name="captador" maxlength="160" value="{{ f.get('captador') or '' }}" placeholder="Nombre · Agencia"><span class="hint">Solo nombre y agencia. Nunca sale en la ficha pública.</span></label></div>
+  <div class="wide"><label>Nota <textarea name="nota" rows="3" maxlength="2000">{{ f.get('nota') or '' }}</textarea><span class="hint">Interna: no sale en la ficha pública.</span></label></div>
+
+  <div class="wide"><h2>Fotos</h2></div>
+  {% if fotos %}
+  <div class="wide vrf-fotos">
+    {% for ft in fotos %}
+    <figure><img src="/inmueble-foto/{{ ft.id }}?t=mini" alt="Foto {{ loop.index }}" loading="lazy">
+      <label><input type="checkbox" name="quitar_foto" value="{{ ft.id }}"> Quitar</label></figure>
+    {% endfor %}
+  </div>
+  {% endif %}
+  <div class="wide"><label>Subir fotos <input type="file" name="fotos" accept="image/jpeg,image/png,image/webp" multiple></label></div>
+  <div class="wide"><label>O pegar URLs de fotos <textarea name="fotos_urls" rows="2" placeholder="https://... una por línea"></textarea></label></div>
+
+  <div class="wide"><label class="chk"><input type="checkbox" name="ficha_publica" value="1" checked>
+    <span>{{ 'Actualizar la ficha pública con estos datos' if it and it.get('ficha_slug') else 'Crear la ficha pública (necesita al menos una foto)' }}<br><span class="hint">La ficha pública muestra tipo, zona, precio, distribución, piso y fotos. Nunca el captador, el código ni la nota.</span></span></label></div>
+  <div class="wide vrf-acts"><button type="submit">{{ 'Guardar cambios' if it else 'Agregar inmueble' }}</button><a class="sec" href="/inventario/venezuela-renace">Cancelar</a></div>
+</form>
+{% endblock %}

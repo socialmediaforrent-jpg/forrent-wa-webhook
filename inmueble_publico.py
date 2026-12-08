@@ -63,6 +63,12 @@ def preparar(item, base_url):
     n = int(item.get('fotos') or 0)
     carpeta = f'/static/inmuebles/{slug}'
     fotos = [{'grande': f'{carpeta}/{i:02d}.jpg', 'mini': f'{carpeta}/t_{i:02d}.jpg'} for i in range(1, n + 1)]
+    # Fotos guardadas en la base (subidas desde Venezuela Renace): van después de las del repo; si no hay del repo, son todas.
+    fotos_db = [int(x) for x in (item.get('fotos_db') or [])]
+    fotos += [{'grande': f'/inmueble-foto/{fid}', 'mini': f'/inmueble-foto/{fid}?t=mini'} for fid in fotos_db]
+    og_imagen = f'{base_url}{carpeta}/og.jpg'
+    if n == 0 and fotos_db:
+        og_imagen = f'{base_url}/inmueble-foto/{fotos_db[0]}?t=og'
     tipo = item.get('tipo') or 'Inmueble'
     op = (item.get('operacion') or 'Venta').lower()
     zona = item.get('zona') or ''
@@ -92,7 +98,7 @@ def preparar(item, base_url):
         'og_titulo': f'{titulo} · {precio}' if precio else titulo,
         'og_desc': og_desc,
         'url': f'{base_url}/inmueble/{slug}',
-        'og_imagen': f'{base_url}{carpeta}/og.jpg',
+        'og_imagen': og_imagen,
         'parrafos': [p.strip() for p in (item.get('descripcion') or '').split('\n') if p.strip()],
         'wa': f'https://wa.me/{WHATSAPP_NUMERO}?text={quote(msg)}',
     }
