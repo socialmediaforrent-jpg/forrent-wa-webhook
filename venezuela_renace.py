@@ -89,6 +89,7 @@ def cargar():
             'ficha': mapa.get(cod.upper(), '') if ficha_valida(mapa.get(cod.upper(), '')) else '',
             'no_encontrado': it.get('en_fuente') is False,
             'nota': it.get('nota') or '',
+            'alertas': [str(a) for a in (it.get('alertas') or []) if str(a).strip()],
         })
         f = filas[-1]
         f['titulo_compartir'] = titulo_compartir(f['tipo'], f['zona'], f['precio'])

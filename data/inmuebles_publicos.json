@@ -634,5 +634,143 @@
   "descripcion": "Hermoso apartamento de 96 m² de área privada en El Paraíso, con vista panorámica. 3 alcobas, 2 baños completos (uno en la habitación principal) y 1 puesto de estacionamiento. Aire acondicionado, armarios empotrados, calentador, cocina equipada con barra americana y horno, internet y ascensor. Cerca de centros comerciales, colegios, parques y transporte público. Admite mascotas.",
   "fotos": 14,
   "portada": 1
+ },
+ {
+  "slug": "apartamento-venta-san-martin-6qncc5",
+  "tipo": "Apartamento",
+  "operacion": "Venta",
+  "zona": "Av. San Martín",
+  "precio": 70000,
+  "m2": 73,
+  "hab": 3,
+  "banos": "1",
+  "puestos": null,
+  "credito": null,
+  "extras": [
+   "Gas directo",
+   "Tanque de agua interno + tanque del edificio",
+   "Ascensor operativo",
+   "Salón de fiestas",
+   "Condominio aproximado US$20 mensuales"
+  ],
+  "descripcion": "Apartamento de 73 m² en la Av. San Martín, con 3 habitaciones amplias y 1 baño, pisos de cerámica y gas directo. Doble respaldo de agua: tanque interno en el apartamento y tanque del edificio. El conjunto tiene ascensor operativo y salón de fiestas. Cerca de comercios, transporte y servicios.",
+  "fotos": 11,
+  "portada": 1
+ },
+ {
+  "slug": "apartamento-venta-san-martin-s9xfz2",
+  "tipo": "Apartamento",
+  "operacion": "Venta",
+  "zona": "San Martín",
+  "precio": null,
+  "m2": null,
+  "hab": null,
+  "banos": null,
+  "puestos": null,
+  "credito": null,
+  "extras": [],
+  "descripcion": "Apartamento en San Martín. Consulta las fotos y escríbenos para conocer precio, distribución y disponibilidad.",
+  "fotos": 10,
+  "portada": 1
+ },
+ {
+  "slug": "apartamento-venta-san-bernardino-z5ujra",
+  "tipo": "Apartamento",
+  "operacion": "Venta",
+  "zona": "San Bernardino",
+  "precio": null,
+  "m2": null,
+  "hab": null,
+  "banos": null,
+  "puestos": null,
+  "credito": null,
+  "extras": [],
+  "descripcion": "Apartamento en San Bernardino. Consulta las fotos y escríbenos para conocer precio, distribución y disponibilidad.",
+  "fotos": 14,
+  "portada": 1
+ },
+ {
+  "slug": "apartamento-venta-la-candelaria-jzyqmm",
+  "tipo": "Apartamento",
+  "operacion": "Venta",
+  "zona": "La Candelaria",
+  "precio": 75000,
+  "m2": 65,
+  "hab": 2,
+  "banos": "1",
+  "puestos": 1,
+  "credito": "Acepta financiamiento",
+  "extras": [
+   "Puesto de estacionamiento propio",
+   "Semi-amoblado",
+   "Aire acondicionado",
+   "Family room",
+   "Ascensor",
+   "Acepta mascotas"
+  ],
+  "descripcion": "Apartamento de 65 m² en La Candelaria, con 2 habitaciones, 1 baño y puesto de estacionamiento propio. Semi-amoblado, con aire acondicionado y family room. Ubicado cerca de comercios, restaurantes, servicios y transporte.",
+  "fotos": 5,
+  "portada": 1
+ },
+ {
+  "slug": "apartamento-venta-san-martin-dqnu95",
+  "tipo": "Apartamento",
+  "operacion": "Venta",
+  "zona": "San Martín",
+  "precio": 68000,
+  "m2": 78,
+  "hab": 2,
+  "banos": "1",
+  "puestos": null,
+  "credito": null,
+  "extras": [
+   "Edificio con ascensores"
+  ],
+  "descripcion": "Apartamento de 78 m² en San Martín, con 2 habitaciones, 1 baño, sala-comedor y cocina. Edificio con ascensores.",
+  "fotos": 7,
+  "portada": 1
+ },
+ {
+  "slug": "apartamento-venta-el-encantado-humboldt-u3uufx",
+  "tipo": "Apartamento",
+  "operacion": "Venta",
+  "zona": "El Encantado Humboldt",
+  "precio": 80000,
+  "m2": 84,
+  "hab": 3,
+  "banos": "2",
+  "puestos": null,
+  "credito": null,
+  "extras": [
+   "Obra gris: para terminar a tu gusto",
+   "Vista a la montaña"
+  ],
+  "descripcion": "Apartamento de 84 m² en El Encantado Humboldt, en obra gris, para terminarlo a tu gusto. 3 habitaciones y 2 baños, con vista a la montaña.",
+  "fotos": 12,
+  "portada": 1
+ },
+ {
+  "slug": "apartamento-venta-el-encantado-humboldt-f2aung",
+  "tipo": "Apartamento",
+  "operacion": "Venta",
+  "zona": "El Encantado Humboldt",
+  "precio": 80000,
+  "m2": 83,
+  "hab": "2 + estudio",
+  "banos": "2",
+  "puestos": 1,
+  "credito": null,
+  "extras": [
+   "Piso bajo",
+   "Habitación principal con baño interno",
+   "1 puesto de estacionamiento techado",
+   "Gas directo",
+   "Vista a la montaña",
+   "Conjunto con vigilancia privada y áreas comunes",
+   "Condominio aproximado US$65"
+  ],
+  "descripcion": "Apartamento de 83 m² en El Encantado Humboldt, en piso bajo. Tiene 2 habitaciones más un estudio convertible en tercera habitación, 2 baños (la habitación principal con baño interno) y 1 puesto de estacionamiento techado. Gas directo y vista a la montaña. El conjunto residencial cuenta con vigilancia privada, seguridad y áreas comunes.",
+  "fotos": 10,
+  "portada": 1
  }
 ]
