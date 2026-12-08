@@ -59,6 +59,7 @@ import notif
 import passwords
 import portal_lib
 import inmueble_publico as inmueble_publico_lib
+import venezuela_renace
 import mensajes
 import portales
 import bandeja
@@ -1000,7 +1001,7 @@ def require_login(fn):
 
 
 # Inventario solo abre Inmuebles (lista y ficha), ambas GET de solo lectura.
-INVENTARIO_ENDPOINTS = {'portal', 'inventario', 'inventario_ver', 'carga_cola', 'carga_revisar', 'carga_decidir', 'carga_foto',
+INVENTARIO_ENDPOINTS = {'portal', 'inventario', 'inventario_ver', 'inventario_venezuela_renace', 'carga_cola', 'carga_revisar', 'carga_decidir', 'carga_foto',
                         'carga_kit', 'carga_agentiz', 'cambiar_contrasena'}
 # Quién ve el encargado (captador) y los portales en Inmuebles.
 ROLES_VER_ENCARGADO = ('admin', 'mercadeo', 'inventario')
@@ -1008,7 +1009,7 @@ ROLES_VER_ENCARGADO = ('admin', 'mercadeo', 'inventario')
 # Rutas con sesión que el usuario de Mercadeo puede abrir. Todo lo demás le responde 403 (en el servidor).
 MERCADEO_ENDPOINTS = {'portal', 'mercadeo', 'mercadeo_forrent', 'mercadeo_link', 'mercadeo_verificar',
                       'mercadeo_marketplace', 'mercadeo_redes', 'mercadeo_planificador',
-                      'inventario', 'inventario_ver',
+                      'inventario', 'inventario_ver', 'inventario_venezuela_renace',
                       'planif_nuevo', 'planif_editar', 'planif_guardar', 'planif_duplicar', 'planif_borrar',
                       'planif_media', 'cambiar_contrasena'}
 ROLES_MERCADEO = ('admin', 'mercadeo')
@@ -4015,6 +4016,15 @@ def inventario():
         ver_encargado=g.user['role'] in ROLES_VER_ENCARGADO,
         compartir_textos=[inmuebles.compartir_texto(f) for f in filas],
     ))
+
+
+@app.get('/inventario/venezuela-renace')
+@require_login
+def inventario_venezuela_renace():
+    """Submenú Inventario › Venezuela Renace (solo lectura). Mismos permisos que Inmuebles."""
+    return _panel_headers(render_template(
+        'venezuela_renace.html', d=venezuela_renace.cargar(),
+        ver_captador=g.user['role'] in ROLES_VER_ENCARGADO))
 
 
 @app.get('/inventario/ver')
