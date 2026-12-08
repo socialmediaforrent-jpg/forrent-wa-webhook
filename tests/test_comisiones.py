@@ -88,6 +88,37 @@ def test_codigo_unico_obligatorio(monkeypatch):
     assert comisiones.siguiente_codigo(q, 'antonio') == 'AP-001'
 
 
+def test_codigo_formato_con_anio(monkeypatch):
+    """José 7-dic-2026: código = iniciales + número de cierre del asesor + año (p. ej. HG-07-2026).
+    Los códigos anteriores (AT-011, HG-005) siguen valiendo."""
+    _limpia()
+    _importar(monkeypatch)
+    q = appmod.q
+    for ok in ('HG-07-2026', 'hg-07-2026', 'HG-007-2026', 'HG-123-2026', 'HG-005', 'HG-0007'):
+        assert comisiones.validar_codigo(q, ok, 'herlinda') == '', ok
+    for mal in ('HG-7-2026', 'HG-07-26', 'HG-07-2026-1', 'HG-07-', 'HG-07-20261'):
+        assert 'Formato' in comisiones.validar_codigo(q, mal, 'herlinda'), mal
+    assert 'iniciales' in comisiones.validar_codigo(q, 'AT-07-2026', 'herlinda')
+    # Crear una planilla con el código nuevo.
+    r = _planilla('ana', asesor='herlinda', codigo='HG-07-2026')
+    assert r.status_code == 302, r.get_data(as_text=True)
+    cid = _id('HG-07-2026')
+    assert comisiones.cargar(q, cid)['codigo'] == 'HG-07-2026'
+    # Duplicado (sin distinguir mayúsculas) se bloquea.
+    r2 = _planilla('ana', asesor='herlinda', codigo='hg-07-2026', planilla=(io.BytesIO(PDF), 'p.pdf'))
+    assert r2.status_code == 400 and 'ya existe' in r2.get_data(as_text=True)
+    # Editar: renombrar esa planilla a otro código del formato nuevo.
+    data = {'csrf': csrf('ana'), 'asesor': 'herlinda', 'codigo': 'HG-08-2026', 'tipo': 'Alquiler',
+            'monto_forrent': '1000', 'cuota_pct_1': '100', 'cuota_monto_1': '1000',
+            'cuota_asesor_1': '500', 'cuota_lider_1': '250', 'cuota_inmob_1': '250'}
+    re_ = cliente('ana').post(f'/comisiones/{cid}/planilla', data=data, content_type='multipart/form-data')
+    assert re_.status_code == 302, re_.get_data(as_text=True)
+    assert comisiones.cargar(q, cid)['codigo'] == 'HG-08-2026'
+    # El formulario muestra el ejemplo nuevo y acepta ambos formatos en el navegador.
+    h = cliente('ana').get('/comisiones/nueva').get_data(as_text=True)
+    assert 'HG-07-2026' in h and 'pattern="[A-Za-z]{2,3}-([0-9]{3,}|[0-9]{2,}-[0-9]{4})"' in h
+
+
 def _planilla(slug, **kw):
     data = {'csrf': csrf(slug), 'asesor': 'cristina', 'codigo': 'CP-005', 'tipo': 'Alquiler', 'inmueble': 'Apto prueba',
             'monto_forrent': '1000', 'cuota_pct_1': '100', 'cuota_monto_1': '1000', 'cuota_fecha_1': '2026-12-10',
