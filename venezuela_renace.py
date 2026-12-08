@@ -12,6 +12,37 @@ from urllib.parse import quote
 _BASE = os.path.dirname(os.path.abspath(__file__))
 RUTA_DATOS = os.path.join(_BASE, 'data', 'venezuela_renace.json')
 RUTA_MAPA = os.path.join(_BASE, 'data', 'fichas_publicas_mapa.json')
+RUTA_PUBLICOS = os.path.join(_BASE, 'data', 'inmuebles_publicos.json')
+DIR_FOTOS_VR = os.path.join(_BASE, 'static', 'venezuela_renace')   # fotos propias por código: <codigo>.jpg
+
+# Nombre de archivo permitido para el campo «foto» del JSON (solo dentro de static/venezuela_renace/).
+_FOTO_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_.-]*\.(?:jpg|jpeg|png|webp)$', re.I)
+
+
+def _slug_de_url(url):
+    return url.rsplit('/', 1)[-1] if url else ''
+
+
+def _foto(it, cod, ficha, publicos):
+    """Miniatura: 1) campo «foto» del JSON (archivo en static/venezuela_renace/); 2) static/venezuela_renace/<codigo>.jpg;
+    3) portada de la ficha pública (misma foto que la ficha). Si no hay, '' (= «Sin foto»)."""
+    propia = str(it.get('foto') or '').strip()
+    if propia and _FOTO_RE.match(propia) and os.path.isfile(os.path.join(DIR_FOTOS_VR, propia)):
+        return '/static/venezuela_renace/' + propia
+    for ext in ('jpg', 'jpeg', 'png', 'webp'):
+        if cod and os.path.isfile(os.path.join(DIR_FOTOS_VR, f'{cod}.{ext}')):
+            return f'/static/venezuela_renace/{cod}.{ext}'
+    slug = _slug_de_url(ficha)
+    if slug:
+        n = 1
+        try:
+            n = int((publicos.get(slug) or {}).get('portada') or 1)
+        except (TypeError, ValueError):
+            n = 1
+        for cand in (f't_{n:02d}.jpg', f'{n:02d}.jpg', 't_01.jpg', '01.jpg'):
+            if os.path.isfile(os.path.join(_BASE, 'static', 'inmuebles', slug, cand)):
+                return f'/static/inmuebles/{slug}/{cand}'
+    return ''
 
 _cache = {}
 
@@ -71,14 +102,19 @@ def titulo_compartir(tipo, zona, precio):
 
 def cargar():
     d = _leer(RUTA_DATOS) or {}
+    publicos = {}
+    for x in (_leer(RUTA_PUBLICOS) or []) if isinstance(_leer(RUTA_PUBLICOS), list) else []:
+        if isinstance(x, dict) and x.get('slug'):
+            publicos[x['slug']] = x
     mapa = {}
     for m in (_leer(RUTA_MAPA) or {}).get('fichas') or []:
         if m.get('codigo') and m.get('url_produccion'):
             mapa[str(m['codigo']).strip().upper()] = m['url_produccion']
     filas = []
-    for it in d.get('inmuebles') or []:
+    for n_fila, it in enumerate(d.get('inmuebles') or [], 1):
         cod = str(it.get('codigo') or '').strip()
         filas.append({
+            'n': n_fila,
             'codigo': cod,
             'fuente': _fuente(it.get('fuente')),
             'tipo': it.get('tipo') or '',
@@ -92,6 +128,7 @@ def cargar():
             'alertas': [str(a) for a in (it.get('alertas') or []) if str(a).strip()],
         })
         f = filas[-1]
+        f['foto'] = _foto(it, cod, f['ficha'], publicos)
         f['titulo_compartir'] = titulo_compartir(f['tipo'], f['zona'], f['precio'])
         f['wa'] = ('https://wa.me/?text=' + quote(f"{f['titulo_compartir']}\n{f['ficha']}")) if f['ficha'] else ''
     return {
@@ -100,4 +137,5 @@ def cargar():
         'origen': d.get('origen_listado') or '',
         'n_reserva': sum(1 for f in filas if f['reserva']),
         'n_ficha': sum(1 for f in filas if f['ficha']),
+        'n_foto': sum(1 for f in filas if f.get('foto')),
     }

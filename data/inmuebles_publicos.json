@@ -662,14 +662,18 @@
   "tipo": "Apartamento",
   "operacion": "Venta",
   "zona": "San Martín",
-  "precio": null,
-  "m2": null,
-  "hab": null,
-  "banos": null,
-  "puestos": null,
-  "credito": null,
-  "extras": [],
-  "descripcion": "Apartamento en San Martín. Consulta las fotos y escríbenos para conocer precio, distribución y disponibilidad.",
+  "precio": 65000,
+  "m2": "50,44",
+  "hab": 2,
+  "banos": "1",
+  "puestos": 1,
+  "credito": "Acepta crédito Venezuela Renace",
+  "extras": [
+   "Urb. La Quebrada II",
+   "Piso 5 de 9",
+   "1 puesto de estacionamiento"
+  ],
+  "descripcion": "Apartamento de 50,44 m² en la Urb. La Quebrada II, San Martín, en el piso 5 de 9. 2 habitaciones, 1 baño y 1 puesto de estacionamiento. Acepta crédito Venezuela Renace.",
   "fotos": 10,
   "portada": 1
  },
@@ -678,14 +682,17 @@
   "tipo": "Apartamento",
   "operacion": "Venta",
   "zona": "San Bernardino",
-  "precio": null,
-  "m2": null,
-  "hab": null,
-  "banos": null,
-  "puestos": null,
+  "precio": 98000,
+  "m2": 99,
+  "hab": 3,
+  "banos": "2",
+  "puestos": 0,
   "credito": null,
-  "extras": [],
-  "descripcion": "Apartamento en San Bernardino. Consulta las fotos y escríbenos para conocer precio, distribución y disponibilidad.",
+  "extras": [
+   "Edificio con ascensor",
+   "Sin puesto de estacionamiento"
+  ],
+  "descripcion": "Apartamento de 99 m² en San Bernardino, con 3 habitaciones y 2 baños. Edificio con ascensor.",
   "fotos": 14,
   "portada": 1
  },
@@ -771,6 +778,66 @@
   ],
   "descripcion": "Apartamento de 83 m² en El Encantado Humboldt, en piso bajo. Tiene 2 habitaciones más un estudio convertible en tercera habitación, 2 baños (la habitación principal con baño interno) y 1 puesto de estacionamiento techado. Gas directo y vista a la montaña. El conjunto residencial cuenta con vigilancia privada, seguridad y áreas comunes.",
   "fotos": 10,
+  "portada": 1
+ },
+ {
+  "slug": "apartamento-venta-los-caobos-gn63cn",
+  "tipo": "Apartamento",
+  "operacion": "Venta",
+  "zona": "Los Caobos",
+  "precio": 75000,
+  "m2": 115,
+  "hab": 3,
+  "banos": "2",
+  "puestos": 0,
+  "credito": null,
+  "extras": [
+   "Balcón",
+   "Vista al Ávila",
+   "Hoy acondicionado como oficina",
+   "Sin puesto de estacionamiento propio"
+  ],
+  "descripcion": "Apartamento de 115 m² en Los Caobos, con 3 habitaciones y 2 baños, balcón y vista al Ávila. Hoy está acondicionado como oficina, con divisiones que permiten usarlo como espacio de trabajo o volver a distribuirlo como vivienda. Sin puesto de estacionamiento propio.",
+  "fotos": 8,
+  "portada": 1
+ },
+ {
+  "slug": "apartamento-venta-el-paraiso-yhhptr",
+  "tipo": "Apartamento",
+  "operacion": "Venta",
+  "zona": "El Paraíso",
+  "precio": 89000,
+  "m2": 96,
+  "hab": 3,
+  "banos": "2",
+  "puestos": 1,
+  "credito": null,
+  "extras": [
+   "Piso alto con balcón",
+   "1 puesto de estacionamiento techado"
+  ],
+  "descripcion": "Apartamento de 96 m² en El Paraíso, en piso alto con balcón. 3 habitaciones, 2 baños y 1 puesto de estacionamiento techado.",
+  "fotos": 15,
+  "portada": 1
+ },
+ {
+  "slug": "apartamento-venta-urdaneta-teqwvj",
+  "tipo": "Apartamento",
+  "operacion": "Venta",
+  "zona": "Av. Urdaneta",
+  "precio": 75000,
+  "m2": "91,72",
+  "hab": 3,
+  "banos": "2",
+  "puestos": 0,
+  "credito": null,
+  "extras": [
+   "Para remodelar",
+   "Piso alto",
+   "Sin puesto de estacionamiento"
+  ],
+  "descripcion": "Apartamento de 91,72 m² en la Av. Urdaneta, en piso alto, para remodelar. 3 habitaciones y 2 baños. Sin puesto de estacionamiento.",
+  "fotos": 13,
   "portada": 1
  }
 ]

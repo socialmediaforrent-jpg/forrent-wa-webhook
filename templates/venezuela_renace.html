@@ -25,6 +25,25 @@
 .vr-pop .acts{display:grid;gap:8px}
 .vr-pop .acts a,.vr-pop .acts button{display:flex;justify-content:center;align-items:center;padding:12px;border-radius:10px;font:inherit;font-weight:700;text-decoration:none;border:1px solid #d1d5db;background:#fff;color:#111;cursor:pointer}
 .vr-pop .acts .wa{background:#1faa59;border-color:#1faa59;color:#fff}
+.vr-lista{display:grid;gap:8px}
+.vr-item{background:#fff;border-radius:14px;box-shadow:0 1px 3px rgba(16,24,40,.08);overflow:hidden}
+.vr-sum{display:flex;align-items:center;gap:10px;padding:8px 12px 8px 10px;cursor:pointer;list-style:none;min-height:76px}
+.vr-sum::-webkit-details-marker{display:none}
+.vr-num{flex:0 0 26px;height:26px;border-radius:50%;background:#fff1e8;color:#c94f00;font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:center}
+.vr-thumb{flex:0 0 84px;width:84px;height:64px;object-fit:cover;border-radius:10px;background:#f1f2f4}
+.vr-nofoto{display:flex;align-items:center;justify-content:center;color:#8a93a3;font-size:12px;font-weight:600;border:1px dashed #cfd4dc}
+.vr-txt{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:3px}
+.vr-tz{font-size:14.5px;line-height:1.3}
+.vr-precio{font-weight:800;font-size:15px}
+.vr-chev{flex:0 0 auto;color:#8a93a3;font-size:20px;transition:transform .15s}
+.vr-item[open] .vr-chev{transform:rotate(180deg)}
+.vr-det{border-top:1px solid #eceef2;padding:10px 12px 12px}
+.vr-det dl{display:grid;grid-template-columns:auto 1fr;gap:5px 12px;margin:0;font-size:14px}
+.vr-det dt{color:#6b7280}
+.vr-det dd{margin:0}
+.vr-fuente{color:#6b7280}
+.vr-acts{margin-top:10px}
+@media(max-width:420px){.vr-thumb{flex-basis:72px;width:72px;height:56px}}
 </style>
 {% endblock %}
 {% block body %}
@@ -36,41 +55,36 @@
 </nav>
 <p class="lead" style="margin-top:0">Inmuebles que aceptan crédito hipotecario <b>Venezuela Renace</b>{% if d.filas %} · {{ d.n_reserva }} con % de reserva conocido · {{ d.n_ficha }} con ficha pública{% endif %}</p>
 
-{% if not d.filas %}
-<div class="empty">Todavía no hay inmuebles cargados en Venezuela Renace. Cuando llegue el listado se carga en <code>data/venezuela_renace.json</code>.</div>
-{% else %}
-<div class="vr-wrap">
-<table class="vr-tabla">
-  <thead><tr><th>Código</th><th>Fuente</th><th>Tipo</th><th>Zona</th><th>Precio</th><th>% reserva</th>{% if ver_captador %}<th>Captador</th>{% endif %}<th>Compartir</th></tr></thead>
-  <tbody>
-  {% for f in d.filas %}
-    <tr>
-      <td><b>{{ f.codigo }}</b>{% if f.no_encontrado %}<br><span class="vr-warn">No aparece en {{ f.fuente or 'Rex/Wasi' }}</span>{% endif %}{% for a in f.alertas %}<br><span class="vr-warn">{{ a }}</span>{% endfor %}{% if f.nota %}<br><span class="vr-nota">{{ f.nota }}</span>{% endif %}</td>
-      <td>{{ f.fuente }}</td><td>{{ f.tipo }}</td><td>{{ f.zona }}</td>
-      <td class="num">{{ f.precio }}</td>
-      <td>{% if f.reserva %}<span class="vr-badge">{{ f.reserva }}</span>{% else %}<span style="color:#8a93a3">—</span>{% endif %}</td>
-      {% if ver_captador %}<td>{{ f.captador or '—' }}</td>{% endif %}
-      <td>{% if f.ficha %}<button type="button" class="vr-share" data-share data-url="{{ f.ficha }}" data-title="{{ f.titulo_compartir }}" data-wa="{{ f.wa }}">Compartir</button>{% else %}<button type="button" class="vr-share" disabled>Ficha pública pendiente</button>{% endif %}</td>
-    </tr>
-  {% endfor %}
-  </tbody>
-</table>
-</div>
-<div class="vr-cards">
-  {% for f in d.filas %}
-  <div class="vr-card">
-    <b>{{ f.codigo }}</b> <span style="color:#6b7280">· {{ f.fuente }}</span>
-    {% if f.no_encontrado %}<br><span class="vr-warn">No aparece en {{ f.fuente or 'Rex/Wasi' }}</span>{% endif %}{% for a in f.alertas %}<br><span class="vr-warn">{{ a }}</span>{% endfor %}{% if f.nota %}<br><span class="vr-nota">{{ f.nota }}</span>{% endif %}
+{% macro vr_item(f) %}
+<details class="vr-item">
+  <summary class="vr-sum">
+    <span class="vr-num">{{ f.n }}</span>
+    {% if f.foto %}<img class="vr-thumb" src="{{ f.foto }}" alt="" loading="lazy" decoding="async" width="84" height="64">
+    {% else %}<span class="vr-thumb vr-nofoto">Sin foto</span>{% endif %}
+    <span class="vr-txt">
+      <b class="vr-tz">{{ f.tipo or 'Inmueble' }}{% if f.zona %} · {{ f.zona }}{% endif %}</b>
+      {% if f.precio %}<span class="vr-precio">{{ f.precio }}</span>{% endif %}
+    </span>
+    <span class="vr-chev" aria-hidden="true">⌄</span>
+  </summary>
+  <div class="vr-det">
     <dl>
+      <dt>Código</dt><dd><b>{{ f.codigo }}</b> <span class="vr-fuente">· {{ f.fuente }}</span>{% if f.no_encontrado %}<br><span class="vr-warn">No aparece en {{ f.fuente or 'Rex/Wasi' }}</span>{% endif %}{% for a in f.alertas %}<br><span class="vr-warn">{{ a }}</span>{% endfor %}{% if f.nota %}<br><span class="vr-nota">{{ f.nota }}</span>{% endif %}</dd>
       <dt>Tipo</dt><dd>{{ f.tipo or '—' }}</dd>
       <dt>Zona</dt><dd>{{ f.zona or '—' }}</dd>
       <dt>Precio</dt><dd><b>{{ f.precio or '—' }}</b></dd>
       <dt>% reserva</dt><dd>{% if f.reserva %}<span class="vr-badge">{{ f.reserva }}</span>{% else %}—{% endif %}</dd>
       {% if ver_captador %}<dt>Captador</dt><dd>{{ f.captador or '—' }}</dd>{% endif %}
     </dl>
-    <div style="margin-top:10px">{% if f.ficha %}<button type="button" class="vr-share" data-share data-url="{{ f.ficha }}" data-title="{{ f.titulo_compartir }}" data-wa="{{ f.wa }}" style="width:100%">Compartir</button>{% else %}<button type="button" class="vr-share" disabled style="width:100%">Ficha pública pendiente</button>{% endif %}</div>
+    <div class="vr-acts">{% if f.ficha %}<button type="button" class="vr-share" data-share data-url="{{ f.ficha }}" data-title="{{ f.titulo_compartir }}" data-wa="{{ f.wa }}">Compartir</button>{% else %}<button type="button" class="vr-share" disabled>Ficha pública pendiente</button>{% endif %}</div>
   </div>
-  {% endfor %}
+</details>
+{% endmacro %}
+{% if not d.filas %}
+<div class="empty">Todavía no hay inmuebles cargados en Venezuela Renace. Cuando llegue el listado se carga en <code>data/venezuela_renace.json</code>.</div>
+{% else %}
+<div class="vr-lista">
+  {% for f in d.filas %}{{ vr_item(f) }}{% endfor %}
 </div>
 {% endif %}
 {% if d.actualizado %}<p class="lead" style="font-size:12.5px;color:#7a8396;margin-top:14px">Actualizado: {{ d.actualizado }}</p>{% endif %}

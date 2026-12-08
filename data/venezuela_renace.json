@@ -1,5 +1,5 @@
 {
- "_nota": "Submenú Inventario › Venezuela Renace. Lista de inmuebles que aceptan crédito hipotecario Venezuela Renace (búsqueda de Herlinda Guerrero en Rex y Wasi). Cargar TAL COMO viene el listado: no inventar % de reserva ni datos. Campos por inmueble: codigo, fuente (rex|wasi), tipo, zona, precio_usd (número), reserva_pct (número o null si no se conoce), captador (opcional; solo se muestra a admin/mercadeo/inventario), en_fuente (true/false/null: false = el código no aparece en Wasi ni en Rex), nota (opcional). El link a la ficha pública se toma de data/fichas_publicas_mapa.json por código.",
+ "_nota": "Submenú Inventario › Venezuela Renace. Lista de inmuebles que aceptan crédito hipotecario Venezuela Renace (búsqueda de Herlinda Guerrero en Rex y Wasi). Cargar TAL COMO viene el listado: no inventar % de reserva ni datos. Campos por inmueble: codigo, fuente (rex|wasi), tipo, zona, precio_usd (número), reserva_pct (número o null si no se conoce), captador (opcional; solo se muestra a admin/mercadeo/inventario), en_fuente (true/false/null: false = el código no aparece en Wasi ni en Rex), nota (opcional). El link a la ficha pública se toma de data/fichas_publicas_mapa.json por código. foto (opcional): nombre de archivo dentro de static/venezuela_renace/ para la miniatura; si falta, se busca static/venezuela_renace/<codigo>.jpg y luego la portada de la ficha pública.",
  "actualizado": "2026-12-08",
  "origen_listado": "Listado de Herlinda Guerrero reenviado por José el 8-dic-2026 5:42 PM (13 inmuebles únicos; 4818374921 venía repetido). Datos de tipo, zona, precio y captador tomados de Rex/Wasi cuando se pudieron leer.",
  "inmuebles": [
@@ -8,14 +8,12 @@
    "fuente": "rex",
    "tipo": "Apartamento",
    "zona": "Urb. Los Caobos",
-   "precio_usd": null,
+   "precio_usd": 75000,
    "reserva_pct": null,
-   "captador": "",
-   "en_fuente": null,
-   "alertas": [
-    "Sin datos de Rex: ficha bloqueada (Cloudflare) y sin fotos en el servidor de imágenes de Rex"
-   ],
-   "nota": "Tipo y zona según el listado de Herlinda."
+   "captador": "Keila Quiroz · RE/MAX VIP Las Mercedes",
+   "en_fuente": true,
+   "alertas": [],
+   "nota": "Rex (Inventario, 8-dic): ACTIVO, en venta. 115 m², 3 hab, 2 baños, sin puesto propio. Hoy acondicionado como oficina, con balcón y vista al Ávila."
   },
   {
    "codigo": "4292412315",
@@ -46,14 +44,12 @@
    "fuente": "rex",
    "tipo": "Apartamento",
    "zona": "El Paraíso",
-   "precio_usd": null,
+   "precio_usd": 89000,
    "reserva_pct": null,
-   "captador": "",
-   "en_fuente": null,
-   "alertas": [
-    "Sin datos de Rex: ficha bloqueada (Cloudflare) y sin fotos en el servidor de imágenes de Rex"
-   ],
-   "nota": "Tipo y zona según el listado de Herlinda."
+   "captador": "Edilia Gonzalez · Equilátero Bienes Raíces",
+   "en_fuente": true,
+   "alertas": [],
+   "nota": "Rex (Inventario, 8-dic): ACTIVO, en venta. 96 m², 3 hab, 2 baños, 1 puesto techado, piso alto con balcón."
   },
   {
    "codigo": "4905191455",
@@ -72,40 +68,36 @@
    "fuente": "rex",
    "tipo": "Apartamento",
    "zona": "San Martín (La Quebrada II)",
-   "precio_usd": null,
+   "precio_usd": 65000,
    "reserva_pct": null,
-   "captador": "",
+   "captador": "Celina Vergara · Inmobiliaria Cenor",
    "en_fuente": true,
    "alertas": [],
-   "nota": "Hay fotos en Rex (10). Precio y captador no verificados en la ficha (bloqueada). Un mensaje interno del 25-nov decía: 2 hab, 50 m², US$60.000, Celina Vergara (Cenor); no se cargó como dato de la ficha."
+   "nota": "Rex (Inventario, 8-dic): ACTIVO, en venta. 50,44 m², 2 hab, 1 baño, 1 puesto, piso 5 de 9. La descripción de Rex dice que acepta crédito Renace."
   },
   {
    "codigo": "LU030",
    "fuente": "rex",
    "tipo": "Apartamento",
    "zona": "San Bernardino",
-   "precio_usd": null,
+   "precio_usd": 98000,
    "reserva_pct": null,
-   "captador": "",
+   "captador": "Lenismar Uztariz · Urban360",
    "en_fuente": true,
-   "alertas": [
-    "Sin datos de la ficha Rex (bloqueada); solo hay fotos"
-   ],
-   "nota": "Hay fotos en Rex (15). Tipo y zona según el listado de Herlinda."
+   "alertas": [],
+   "nota": "Rex (Inventario, 8-dic): ACTIVO, en venta. 99 m², 3 hab, 2 baños, sin puesto, edificio con ascensor."
   },
   {
    "codigo": "4818374921",
    "fuente": "rex",
    "tipo": "Apartamento (para remodelar)",
    "zona": "Av. Urdaneta",
-   "precio_usd": 56000,
+   "precio_usd": 75000,
    "reserva_pct": null,
-   "captador": "",
-   "en_fuente": null,
-   "alertas": [
-    "Posible caída: sin fotos en el servidor de imágenes de Rex y ficha bloqueada"
-   ],
-   "nota": "Precio de un listado de Rex guardado el 21-nov-2026 (3 hab, 2 baños, 91,72 m²). Venía repetido en el listado de Herlinda; se cargó una sola vez."
+   "captador": "Yanni Alvarez · CENTURY 21 Conecta",
+   "en_fuente": true,
+   "alertas": [],
+   "nota": "Rex (Inventario, 8-dic): ACTIVO, en venta. 91,72 m², 3 hab, 2 baños, sin puesto, para remodelar, piso alto. El precio anterior (US$56.000) venía de un listado de Rex guardado el 21-nov-2026. Venía repetido en el listado de Herlinda; se cargó una sola vez."
   },
   {
    "codigo": "5643595918",

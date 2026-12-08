@@ -30,9 +30,9 @@ def test_boton_comparte_url_produccion_en_tabla_y_tarjetas(tmp_path, monkeypatch
         {'codigo': '3849695823', 'fuente': 'rex', 'tipo': 'Apartamento', 'zona': 'Miravila', 'precio_usd': 80000},
         {'codigo': 'XX-000', 'fuente': 'wasi', 'tipo': 'Casa', 'zona': 'Z'}])
     urls = re.findall(r'data-url="([^"]+)"', h)
-    assert len(urls) == 2                                   # tabla + tarjeta móvil
+    assert len(urls) == 1                                   # una sola lista (filas contraídas, escritorio y móvil)
     assert all(u == 'https://online.grupoinmobiliarioforrent.com/inmueble/apartamento-venta-miravila-ma2z7t' for u in urls)
-    assert h.count('Ficha pública pendiente') == 2          # el que no tiene ficha: deshabilitado (tabla + tarjeta)
+    assert h.count('Ficha pública pendiente') == 1          # el que no tiene ficha: deshabilitado
     assert 'disabled>Ficha pública pendiente' in h
     assert 'navigator.share' in h and 'wa.me/?text=' in h and 'Copiar link' in h
     assert not re.search(r'data-url="[^"]*(rex|wasi|mercadolibre)', h, re.I)
