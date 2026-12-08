@@ -1,0 +1,117 @@
+{# Buscador de Mis Clientes (7-dic-2026). El índice viene de buscador_clientes.indice(): solo los clientes que esta
+   pantalla ya muestra a este usuario. Al tocar un resultado se abre la tarjeta que ya existe del cliente. #}
+{% macro buscador_clientes(entradas, mostrar_asesor=false) %}
+<section class="bus" role="search" aria-label="Buscar clientes" data-bus data-bus-asesor="{{ 1 if mostrar_asesor else 0 }}">
+  <label class="bus-campo" for="bus-q">
+    <svg class="bus-ico" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 20l-3.6-3.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    <input id="bus-q" class="bus-input" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="{{ 'Nombre, teléfono, código o asesor' if mostrar_asesor else 'Nombre, teléfono o código' }}" aria-describedby="bus-estado" maxlength="80">
+    <button type="button" class="bus-x" data-bus-x aria-label="Borrar búsqueda" hidden>&times;</button>
+  </label>
+  <p class="bus-estado" id="bus-estado" role="status" aria-live="polite" hidden></p>
+  <ul class="cli-list bus-lista" data-bus-lista hidden></ul>
+  <script type="application/json" id="bus-datos">{{ entradas|tojson }}</script>
+</section>
+<script>
+(function(){
+  var root = document.querySelector('[data-bus]'); if (!root) return;
+  var input = root.querySelector('.bus-input'), xbtn = root.querySelector('[data-bus-x]');
+  var estado = root.querySelector('.bus-estado'), lista = root.querySelector('[data-bus-lista]');
+  var sheet = root.closest('.cool-sheet') || document.body;
+  var verAsesor = root.getAttribute('data-bus-asesor') === '1';
+  var MAX = 30, datos = [];
+  try { datos = JSON.parse(document.getElementById('bus-datos').textContent) || []; } catch (e) { datos = []; }
+  function norm(s){ s = String(s == null ? '' : s).toLowerCase(); try { s = s.normalize('NFD').replace(/[\u0300-\u036f]/g, ''); } catch (e) {} return s.trim(); }
+  function dig(s){ return String(s == null ? '' : s).replace(/\D/g, ''); }
+  var idx = datos.map(function(e){ return {e: e, n: norm(e.n), tel: String(e.tel || '').split(/\s+/).filter(Boolean), cod: norm(e.cod), inm: norm(e.inm), as: norm(e.as)}; });
+  function puntaje(f, toks){
+    var total = 0;
+    for (var i = 0; i < toks.length; i++){
+      var t = toks[i], d = dig(t), mejor = null;
+      function m(v){ mejor = (mejor === null) ? v : Math.min(mejor, v); }
+      if (f.n.indexOf(t) === 0) m(0);
+      else if (f.n.split(/\s+/).some(function(p){ return p.indexOf(t) === 0; })) m(1);
+      else if (f.n.indexOf(t) >= 0) m(2);
+      if (d && d.length === t.length && d.length >= 3 && f.tel.length){
+        if (f.tel.some(function(x){ return x.slice(-d.length) === d; })) m(0);
+        else if (f.tel.some(function(x){ return x.indexOf(d) >= 0; })) m(3);
+      }
+      if (f.cod && f.cod.indexOf(t) >= 0) m(3);
+      if (f.as && f.as.indexOf(t) >= 0) m(4);
+      if (f.inm && f.inm.indexOf(t) >= 0) m(5);
+      if (mejor === null) return null;
+      total += mejor;
+    }
+    return total;
+  }
+  function buscar(q){
+    var toks = norm(q).split(/\s+/).filter(Boolean); if (!toks.length) return null;
+    var hits = [];
+    idx.forEach(function(f, i){ var p = puntaje(f, toks); if (p !== null) hits.push([p, f.n, i, f.e]); });
+    hits.sort(function(a, b){ return a[0] - b[0] || (a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0) || a[2] - b[2]; });
+    return {total: hits.length, items: hits.slice(0, MAX).map(function(h){ return h[3]; })};
+  }
+  function fila(e){
+    var li = document.createElement('li'), b = document.createElement('button');
+    b.type = 'button'; b.className = 'cli-row bus-row'; b.setAttribute('data-bus-cid', e.id); b.setAttribute('aria-haspopup', 'dialog');
+    var body = document.createElement('span'); body.className = 'cli-body';
+    var n = document.createElement('span'); n.className = 'cli-name'; n.textContent = e.n; body.appendChild(n);
+    var sub = [];
+    if (verAsesor && e.as) sub.push(e.as);
+    if (e.et && e.et !== e.st) sub.push(e.et);
+    if (sub.length){ var a = document.createElement('span'); a.className = 'cli-asesor'; a.textContent = sub.join(' · '); body.appendChild(a); }
+    if (e.inm){ var s = document.createElement('span'); s.className = 'cli-busca'; s.textContent = e.inm; body.appendChild(s); }
+    var p = document.createElement('span'); p.className = 'pill pill-fase fase-' + (e.fase || 'otros'); p.textContent = e.st;
+    b.appendChild(body); b.appendChild(p); li.appendChild(b); return li;
+  }
+  function pintar(){
+    var q = input.value, r = buscar(q);
+    xbtn.hidden = !q;
+    sheet.classList.toggle('bus-activo', !!r);
+    if (!r){ lista.hidden = true; lista.textContent = ''; estado.hidden = true; estado.textContent = ''; return; }
+    lista.textContent = '';
+    r.items.forEach(function(e){ lista.appendChild(fila(e)); });
+    lista.hidden = !r.items.length;
+    estado.hidden = false;
+    estado.textContent = !r.total ? 'Sin resultados para «' + q.trim() + '».'
+      : (r.total === 1 ? '1 cliente' : r.total + ' clientes') + (r.total > MAX ? ' · mostrando los primeros ' + MAX + '. Escribe más para afinar.' : '');
+  }
+  input.addEventListener('input', pintar);
+  input.addEventListener('search', pintar);
+  input.addEventListener('keydown', function(ev){
+    if (ev.key === 'Enter'){ ev.preventDefault(); input.blur(); }
+    else if (ev.key === 'Escape'){ input.value = ''; pintar(); }
+  });
+  xbtn.addEventListener('click', function(){ input.value = ''; pintar(); input.focus(); });
+
+  /* Abre la tarjeta que ya existe. Las tarjetas viven dentro de la lista de su baldosa (a veces oculta): se pasan
+     un momento al final de la página para poder abrirlas y vuelven a su sitio al cerrar. */
+  var host = document.createElement('div'); host.setAttribute('data-bus-host', ''); document.body.appendChild(host);
+  function dialogos(cid){
+    var ds = document.querySelectorAll('dialog.cli-modal'), out = null;
+    for (var i = 0; i < ds.length; i++){ if (ds[i].getAttribute('data-cid') === cid && !ds[i].classList.contains('cli-info')) { out = ds[i]; break; } }
+    if (!out) return null;
+    var info = document.getElementById(out.id + '-info');
+    return {fic: out, info: info};
+  }
+  function abrir(cid){
+    var d = dialogos(cid); if (!d) return false;
+    var piezas = [d.fic].concat(d.info ? [d.info] : []);
+    var marcas = piezas.map(function(el){ var m = document.createComment('bus'); el.parentNode.insertBefore(m, el); host.appendChild(el); return m; });
+    function devolver(){
+      d.fic.removeEventListener('close', devolver);
+      if (d.info && d.info.open) d.info.close();
+      piezas.forEach(function(el, i){ var m = marcas[i]; if (m.parentNode) { m.parentNode.insertBefore(el, m); m.parentNode.removeChild(m); } });
+    }
+    d.fic.addEventListener('close', devolver);
+    if (d.fic.showModal) d.fic.showModal(); else d.fic.setAttribute('open', '');
+    return true;
+  }
+  lista.addEventListener('click', function(ev){
+    var b = ev.target.closest('[data-bus-cid]'); if (!b) return;
+    ev.preventDefault(); ev.stopPropagation();
+    abrir(b.getAttribute('data-bus-cid'));
+  });
+  window.__buscadorClientes = {buscar: buscar, abrir: abrir, total: datos.length};
+})();
+</script>
+{% endmacro %}

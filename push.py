@@ -106,6 +106,12 @@ def avisar(q, slug, titulo, cuerpo, url, ahora='', tag=''):
     """Envía a todos los dispositivos del asesor. Borra los vencidos. Devuelve la lista de códigos."""
     if not activo():
         return []
+    try:
+        import usuarios_inactivos
+        if usuarios_inactivos.esta_inactivo(q, slug):
+            return []
+    except Exception:
+        pass
     subs = q('SELECT id, endpoint, p256dh, auth FROM push_subs WHERE asesor_slug=%s', (slug,), fetch=True) or []
     payload = json.dumps({'title': titulo, 'body': cuerpo, 'url': url, 'tag': tag or 'for-rent'}, ensure_ascii=False)
     codigos = []

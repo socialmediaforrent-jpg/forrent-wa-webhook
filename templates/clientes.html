@@ -12,6 +12,7 @@
 {% from '_icons.html' import icon %}
 {% from '_cli_table.html' import cli_table, cli_js %}
 {% from '_embudo.html' import embudo_tiles %}
+{% from '_buscador_clientes.html' import buscador_clientes %}
 {% set nav='clientes' %}
 {% set cool_hero=true %}
 {% include '_top.html' %}
@@ -30,6 +31,7 @@
   {% include '_nuevos_ocultos.html' %}
   {% if flash_ok %}<div class="alert ok">{{ flash_ok }}</div>{% endif %}
   {% if flash_err %}<div class="alert err">{{ flash_err }}</div>{% endif %}
+  {{ buscador_clientes(busqueda, mostrar_asesor) }}
   {% if puede_agregar %}
   <details class="sec" id="agregar" {{ 'open' if form or flash_err else '' }}>
     <summary class="cli-agregar-sum">Agregar cliente</summary>

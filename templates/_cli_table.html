@@ -111,7 +111,7 @@
       <span class="pill pill-fase fase-{{ c.fase or 'otros' }}">{{ c.estatus or 'Sin estatus' }}</span>
     </button>
     {% if c.origen=='Propio del asesor' or c.info is not defined %}
-    <dialog class="cli-modal" id="{{ did }}" aria-label="Ficha de {{ c.nombre }}">
+    <dialog class="cli-modal" id="{{ did }}" data-cid="{{ c.id }}" aria-label="Ficha de {{ c.nombre }}">
       <div class="cli-modal-inner fase-{{ c.fase or 'otros' }}">
         <button type="button" class="cli-modal-x" data-close aria-label="Cerrar">&times;</button>
         <dl class="cli-dl">

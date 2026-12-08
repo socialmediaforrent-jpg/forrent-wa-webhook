@@ -58,6 +58,7 @@ from flask import Flask, Response, abort, g, jsonify, make_response, redirect, r
 import notif
 import passwords
 import portal_lib
+import inmueble_publico as inmueble_publico_lib
 import mensajes
 import portales
 import bandeja
@@ -73,6 +74,8 @@ import visibilidad
 import planificador as planif
 import ghl_sync
 import clientes_sync
+import buscador_clientes
+import usuarios_inactivos
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(message)s')
 log = logging.getLogger('wa')
@@ -102,11 +105,39 @@ if IS_PG:
     from psycopg.types.json import Jsonb
 
 
+def _conn_cerrada(c):
+    """True si la conexión guardada ya no sirve (p. ej. la base la cerró por mantenimiento)."""
+    try:
+        return bool(getattr(c, 'closed', False)) or bool(getattr(c, 'broken', False))
+    except Exception:
+        return True
+
+
+def _descartar_conn(attr):
+    c = getattr(_tls, attr, None)
+    setattr(_tls, attr, None)
+    if c is not None:
+        try:
+            c.close()
+        except Exception:
+            pass
+
+
+def _es_error_conexion(e):
+    """Errores de conexión caída de psycopg (OperationalError / InterfaceError), sin importar psycopg en SQLite."""
+    for k in type(e).__mro__:
+        if k.__name__ in ('OperationalError', 'InterfaceError') and (k.__module__ or '').startswith('psycopg'):
+            return True
+    return False
+
+
 def _conn():
     if _REUSE_DB:
         c = getattr(_tls, 'conn', None)
         if c is not None:
-            return c
+            if not _conn_cerrada(c):
+                return c
+            _descartar_conn('conn')
     if IS_PG:
         c = psycopg.connect(DB_URL, autocommit=True)
     else:
@@ -127,17 +158,26 @@ def q(sql, args=(), fetch=False):
     else:
         args = tuple(Jsonb(a) if isinstance(a, (dict, list)) else a for a in args)
     with _lock:
-        c = _conn()
-        try:
-            cur = c.execute(sql, args)
-            rows = cur.fetchall() if fetch else None
-            if not IS_PG: c.commit()
-            if rows is None: return None
-            cols = [d[0] for d in cur.description]
-            return [dict(zip(cols, r)) for r in rows]
-        finally:
-            if not _REUSE_DB:
-                c.close()
+        for intento in (1, 2):
+            c = _conn()
+            try:
+                cur = c.execute(sql, args)
+                rows = cur.fetchall() if fetch else None
+                if not IS_PG: c.commit()
+                if rows is None: return None
+                cols = [d[0] for d in cur.description]
+                return [dict(zip(cols, r)) for r in rows]
+            except Exception as e:
+                # Conexión reutilizada que la base cerró: se descarta y se reintenta UNA vez con una nueva.
+                # Con autocommit, una sentencia que falla por conexión caída no quedó aplicada.
+                if intento == 1 and _REUSE_DB and _es_error_conexion(e):
+                    log.warning('db: conexión cerrada, reconectando (%s)', type(e).__name__)
+                    _descartar_conn('conn')
+                    continue
+                raise
+            finally:
+                if not _REUSE_DB:
+                    c.close()
 
 
 def q_fondo(sql, args=(), fetch=False):
@@ -150,16 +190,27 @@ def q_fondo(sql, args=(), fetch=False):
     global _query_count
     _query_count += 1
     args = tuple(Jsonb(a) if isinstance(a, (dict, list)) else a for a in args)
-    c = getattr(_tls, 'sync_conn', None)
-    if c is None:
-        c = psycopg.connect(DB_URL, autocommit=True)
-        _tls.sync_conn = c
-    cur = c.execute(sql, args)
-    rows = cur.fetchall() if fetch else None
-    if rows is None:
-        return None
-    cols = [d[0] for d in cur.description]
-    return [dict(zip(cols, r)) for r in rows]
+    for intento in (1, 2):
+        c = getattr(_tls, 'sync_conn', None)
+        if c is not None and _conn_cerrada(c):
+            _descartar_conn('sync_conn')
+            c = None
+        if c is None:
+            c = psycopg.connect(DB_URL, autocommit=True)
+            _tls.sync_conn = c
+        try:
+            cur = c.execute(sql, args)
+            rows = cur.fetchall() if fetch else None
+        except Exception as e:
+            if intento == 1 and _es_error_conexion(e):
+                log.warning('db fondo: conexión cerrada, reconectando (%s)', type(e).__name__)
+                _descartar_conn('sync_conn')
+                continue
+            raise
+        if rows is None:
+            return None
+        cols = [d[0] for d in cur.description]
+        return [dict(zip(cols, r)) for r in rows]
 
 
 SERIAL = 'BIGSERIAL PRIMARY KEY' if IS_PG else 'INTEGER PRIMARY KEY AUTOINCREMENT'
@@ -308,6 +359,10 @@ def init_db():
         visibilidad.init(q)  # Nuevos ocultos hasta 0 sin estatus: asignacion_liberadas y regla_config (aditivas)
     except Exception:
         log.exception('visibilidad.init')
+    try:
+        usuarios_inactivos.init(q)  # Usuario inactivo: sin acceso (aditiva)
+    except Exception:
+        log.exception('usuarios_inactivos.init')
     try:
         ghl_sync.ensure_tables(q)
     except Exception:
@@ -514,6 +569,34 @@ def app_build():
     r = make_response(jsonify({'build': APP_BUILD}))
     r.headers['Cache-Control'] = 'no-store'
     return r
+
+
+def _base_publica():
+    b = (os.environ.get('PUBLIC_BASE_URL') or '').strip().rstrip('/')
+    if b:
+        return b
+    u = request.host_url.rstrip('/')
+    return u if ('localhost' in u or '127.0.0.1' in u) else u.replace('http://', 'https://', 1)
+
+
+def _inmueble_publico_resp(html, status=200, cache='public, max-age=300'):
+    r = make_response(html, status)
+    r.headers['Cache-Control'] = cache
+    r.headers['X-Robots-Tag'] = 'noindex, nofollow'
+    r.headers['Referrer-Policy'] = 'same-origin'
+    r.headers['X-Content-Type-Options'] = 'nosniff'
+    return r
+
+
+@app.get('/inmueble/<slug>')
+def inmueble_publico(slug):
+    """Página pública (sin login) de un inmueble para clientes: fotos y datos, sin datos del captador."""
+    item = inmueble_publico_lib.buscar(slug)
+    if not item:
+        return _inmueble_publico_resp(
+            render_template('inmueble_publico_404.html', wa=inmueble_publico_lib.wa_general()), 404, 'no-store')
+    d = inmueble_publico_lib.preparar(item, _base_publica())
+    return _inmueble_publico_resp(render_template('inmueble_publico.html', d=d))
 
 
 @app.after_request
@@ -814,6 +897,10 @@ def _real_user():
     if session.get('pwd_rev', 0) != portal_lib.pwd_rev(uid):
         session.clear()
         return None
+    # Usuario inactivo: la sesión abierta deja de valer.
+    if usuarios_inactivos.esta_inactivo(q, uid):
+        session.clear()
+        return None
     return user
 
 
@@ -822,10 +909,15 @@ def _view_as_slug():
 
 
 def _asesoras_para_ver():
-    """Asesoras y líderes. Nunca admin, Mercadeo ni Inventario."""
+    """Asesoras, líderes y Luz (admin con cartera de clientes).
+
+    No entran José, Mercadeo ni Inventario. El rol guardado de Luz no cambia:
+    sigue siendo administradora en su propia sesión.
+    """
     filas = []
     for a in portal_lib.asesores_meta():
-        if (a.get('role') or 'asesor') in ('asesor', 'lider'):
+        role = a.get('role') or 'asesor'
+        if role in ('asesor', 'lider') or a.get('user') == 'luz':
             filas.append(a)
     return filas
 
@@ -834,7 +926,14 @@ def _perfil_ver_como(slug):
     slug = (slug or '').strip().lower()
     if not slug or not any(a.get('user') == slug for a in _asesoras_para_ver()):
         return None
-    return portal_lib.user_by_username(slug)
+    target = portal_lib.user_by_username(slug)
+    if not target:
+        return None
+    # Luz es admin en su cuenta; en «ver como» se ve su cartera de asesora, no el universo de admin.
+    if target.get('user') == 'luz' and target.get('role') == 'admin':
+        target = dict(target)
+        target['role'] = 'asesor'
+    return target
 
 
 def _ver_como_audit(action, view_as='', method=None, path=None):
@@ -2858,6 +2957,7 @@ def _render_clientes(user, flash_ok='', flash_err='', form=None, status=200, *, 
         abrir=(request.args.get('abrir') or '').strip(),
         modo_prueba=not clientes_sync.escritura_habilitada(),
         nuevos_ocultos=None if de else getattr(g, 'nuevos_ocultos', None),
+        busqueda=buscador_clientes.indice(embudo, mostrar_asesor=user.get('role') == 'admin'),
     ))
     resp.status_code = status
     return resp
@@ -3099,6 +3199,37 @@ def portal_sync():
     return jsonify({'ok': True, 'guardados': guardados, 'estado': _sync_resumen(), 'push': res_push})
 
 
+
+@app.get('/admin/usuarios-inactivos')
+def usuarios_inactivos_listar():
+    """Lista quién está marcado como Usuario inactivo. Solo lectura. Llave de sincronización."""
+    if not _sync_key_ok():
+        return jsonify({'error': 'forbidden'}), 403
+    return jsonify({'usuarios': usuarios_inactivos.listar(q)})
+
+
+@app.post('/admin/usuarios-inactivos')
+def usuarios_inactivos_fijar():
+    """Marca o reactiva un usuario. No borra usuarios ni clientes y no envía avisos."""
+    if not _sync_key_ok():
+        return jsonify({'error': 'forbidden'}), 403
+    body = request.get_json(silent=True) or {}
+    slug = (body.get('user') or body.get('slug') or '').strip().lower()
+    if 'inactivo' not in body:
+        return jsonify({'error': 'falta inactivo'}), 400
+    if not portal_lib.perfil_conocido(slug):
+        return jsonify({'error': 'usuario desconocido'}), 404
+    ok, err = usuarios_inactivos.fijar(
+        q, slug, bool(body.get('inactivo')),
+        motivo=(body.get('motivo') or '')[:300],
+        por=(body.get('por') or 'admin')[:80],
+    )
+    if not ok:
+        return jsonify({'error': err}), 400
+    return jsonify({'ok': True, 'user': slug, 'inactivo': bool(body.get('inactivo')),
+                    'usuarios': usuarios_inactivos.listar(q)})
+
+
 @app.get('/admin/portal-sync')
 def portal_sync_estado():
     if not _sync_key_ok():
@@ -3149,6 +3280,33 @@ def _arg_fecha(nombre):
         return datetime.fromisoformat(v.replace('Z', '+00:00')).isoformat()
     except ValueError:
         abort(400)
+
+
+@app.get('/admin/retenidos')
+def admin_retenidos():
+    """Estado de solo lectura de los clientes retenidos (visibilidad.py), por asesora. Misma llave que crm-read.
+
+    ?asesoras=miriam,cristina (opcional) y ?detalle=1 (nombres de pendientes y retenidos). No libera ni escribe nada.
+    """
+    if not os.environ.get('PORTAL_SYNC_KEY'):
+        return jsonify({'error': 'sync no configurado'}), 503
+    if not _sync_key_ok():
+        return jsonify({'error': 'forbidden'}), 403
+    quiero = {x.strip().lower() for x in (request.args.get('asesoras') or '').split(',') if x.strip()}
+    por_slug = {}
+    items, _, _ = portal_lib.load_asignados(slugs=quiero) if quiero else portal_lib.load_asignados()
+    for c in items:
+        slug = (c.get('asesor') or '').strip()
+        if slug:
+            por_slug.setdefault(slug, []).append(c)
+    for slug in quiero:
+        por_slug.setdefault(slug, [])
+    try:
+        res = visibilidad.estado_por_asesora(q, por_slug, detalle=request.args.get('detalle') == '1')
+    except Exception:
+        log.exception('admin-retenidos')
+        return jsonify({'error': 'no se pudo calcular'}), 500
+    return jsonify(res)
 
 
 @app.get('/admin/crm-read/contactos')
@@ -3297,6 +3455,9 @@ def login():
                 _record_login_fail(usuario)
                 error = 'Usuario o contraseña incorrectos.'
                 log.info('login failed ip=%s user=%s', _client_ip(), usuario.lower())
+            elif usuarios_inactivos.esta_inactivo(q, found['user']):
+                error = usuarios_inactivos.MSG_INACTIVO
+                log.info('login blocked inactive user=%s', found['user'])
             else:
                 _clear_login_fails(usuario)
                 session.clear()
@@ -3459,6 +3620,9 @@ def olvide_contrasena():
         else:
             passwords.registrar_intento_reset(q, _client_ip(), ident)
             encontrado = _buscar_usuario_reset(ident)
+            if encontrado and usuarios_inactivos.esta_inactivo(q, encontrado['user']):
+                log.info('reset skipped inactive user=%s', encontrado['user'])
+                encontrado = None
             email = _email_reset_de(encontrado['user']) if encontrado else ''
             if encontrado and email:
                 _enviar_enlace(encontrado, email, passwords.TIPO_RESET)
@@ -3478,6 +3642,8 @@ def restablecer():
     raw = (request.values.get('token') or '').strip()
     row = passwords.buscar_token(q, raw)
     perfil = portal_lib.perfil_conocido(row['user_slug']) if row else None
+    if perfil and usuarios_inactivos.esta_inactivo(q, perfil['user']):
+        perfil = None
     if not passwords.token_vigente(row) or not perfil:
         return _panel_headers(make_response(render_template(
             'restablecer.html', invalido=True, invitacion=False, nombre='',
