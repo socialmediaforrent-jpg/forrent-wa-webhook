@@ -13,6 +13,17 @@
 .vr-link{color:var(--naranja);font-weight:700;text-decoration:none}
 .vr-cards{display:none}
 @media(max-width:760px){.vr-wrap{display:none}.vr-cards{display:grid;gap:10px}.vr-card{background:#fff;border-radius:14px;padding:12px 14px;box-shadow:0 1px 3px rgba(16,24,40,.08)}.vr-card dl{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;margin:6px 0 0;font-size:14px}.vr-card dt{color:#6b7280}.vr-card dd{margin:0}}
+.vr-share{display:inline-flex;align-items:center;gap:6px;border:0;background:var(--naranja);color:#fff;font:inherit;font-weight:700;font-size:13.5px;padding:8px 14px;border-radius:10px;cursor:pointer;min-height:38px;white-space:nowrap}
+.vr-share[disabled]{background:#e5e7eb;color:#6b7280;cursor:not-allowed}
+.vr-pop{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:flex-end;justify-content:center;z-index:50}
+.vr-pop.on{display:flex}
+.vr-pop .box{background:#fff;width:100%;max-width:460px;border-radius:16px 16px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom))}
+@media(min-width:700px){.vr-pop{align-items:center}.vr-pop .box{border-radius:16px}}
+.vr-pop h3{margin:0 0 10px;font-size:17px}
+.vr-pop input{width:100%;padding:10px;border:1px solid #d1d5db;border-radius:10px;font-size:14px;margin-bottom:10px}
+.vr-pop .acts{display:grid;gap:8px}
+.vr-pop .acts a,.vr-pop .acts button{display:flex;justify-content:center;align-items:center;padding:12px;border-radius:10px;font:inherit;font-weight:700;text-decoration:none;border:1px solid #d1d5db;background:#fff;color:#111;cursor:pointer}
+.vr-pop .acts .wa{background:#1faa59;border-color:#1faa59;color:#fff}
 </style>
 {% endblock %}
 {% block body %}
@@ -29,7 +40,7 @@
 {% else %}
 <div class="vr-wrap">
 <table class="vr-tabla">
-  <thead><tr><th>Código</th><th>Fuente</th><th>Tipo</th><th>Zona</th><th>Precio</th><th>% reserva</th>{% if ver_captador %}<th>Captador</th>{% endif %}<th>Ficha pública</th></tr></thead>
+  <thead><tr><th>Código</th><th>Fuente</th><th>Tipo</th><th>Zona</th><th>Precio</th><th>% reserva</th>{% if ver_captador %}<th>Captador</th>{% endif %}<th>Compartir</th></tr></thead>
   <tbody>
   {% for f in d.filas %}
     <tr>
@@ -38,7 +49,7 @@
       <td class="num">{{ f.precio }}</td>
       <td>{% if f.reserva %}<span class="vr-badge">{{ f.reserva }}</span>{% else %}<span style="color:#8a93a3">—</span>{% endif %}</td>
       {% if ver_captador %}<td>{{ f.captador or '—' }}</td>{% endif %}
-      <td>{% if f.ficha %}<a class="vr-link" href="{{ f.ficha }}" target="_blank" rel="noopener">Ver ficha</a>{% else %}<span style="color:#8a93a3">Sin ficha</span>{% endif %}</td>
+      <td>{% if f.ficha %}<button type="button" class="vr-share" data-share data-url="{{ f.ficha }}" data-title="{{ f.titulo_compartir }}" data-wa="{{ f.wa }}">Compartir</button>{% else %}<button type="button" class="vr-share" disabled>Ficha pública pendiente</button>{% endif %}</td>
     </tr>
   {% endfor %}
   </tbody>
@@ -55,11 +66,46 @@
       <dt>Precio</dt><dd><b>{{ f.precio or '—' }}</b></dd>
       <dt>% reserva</dt><dd>{% if f.reserva %}<span class="vr-badge">{{ f.reserva }}</span>{% else %}—{% endif %}</dd>
       {% if ver_captador %}<dt>Captador</dt><dd>{{ f.captador or '—' }}</dd>{% endif %}
-      <dt>Ficha</dt><dd>{% if f.ficha %}<a class="vr-link" href="{{ f.ficha }}" target="_blank" rel="noopener">Ver ficha pública</a>{% else %}Sin ficha{% endif %}</dd>
     </dl>
+    <div style="margin-top:10px">{% if f.ficha %}<button type="button" class="vr-share" data-share data-url="{{ f.ficha }}" data-title="{{ f.titulo_compartir }}" data-wa="{{ f.wa }}" style="width:100%">Compartir</button>{% else %}<button type="button" class="vr-share" disabled style="width:100%">Ficha pública pendiente</button>{% endif %}</div>
   </div>
   {% endfor %}
 </div>
 {% endif %}
 {% if d.actualizado %}<p class="lead" style="font-size:12.5px;color:#7a8396;margin-top:14px">Actualizado: {{ d.actualizado }}</p>{% endif %}
+<div class="vr-pop" id="vr-pop" role="dialog" aria-modal="true" aria-labelledby="vr-pop-t">
+  <div class="box">
+    <h3 id="vr-pop-t">Compartir con el cliente</h3>
+    <input id="vr-pop-url" type="text" readonly aria-label="Link de la ficha pública">
+    <div class="acts">
+      <button type="button" id="vr-copiar">Copiar link</button>
+      <a class="wa" id="vr-wa" href="#" target="_blank" rel="noopener">Enviar por WhatsApp</a>
+      <button type="button" id="vr-cerrar">Cerrar</button>
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+  var OK=/^https:\/\/online\.grupoinmobiliarioforrent\.com\/inmueble\/[a-z0-9]+(?:-[a-z0-9]+)*$/;
+  var pop=document.getElementById('vr-pop'), inp=document.getElementById('vr-pop-url'), wa=document.getElementById('vr-wa'), cp=document.getElementById('vr-copiar');
+  function abrir(url,title,wal){ inp.value=url; wa.href=wal||('https://wa.me/?text='+encodeURIComponent(title+'\n'+url)); cp.textContent='Copiar link'; pop.classList.add('on'); }
+  function cerrar(){ pop.classList.remove('on'); }
+  document.querySelectorAll('[data-share]').forEach(function(b){
+    b.addEventListener('click',function(){
+      var url=b.dataset.url||'', title=b.dataset.title||'Inmueble';
+      if(!OK.test(url)) return;
+      var movil=window.matchMedia&&window.matchMedia('(pointer:coarse)').matches;
+      if(movil&&navigator.share){ navigator.share({title:title,text:title,url:url}).catch(function(e){ if(!e||e.name!=='AbortError') abrir(url,title,b.dataset.wa); }); }
+      else abrir(url,title,b.dataset.wa);
+    });
+  });
+  cp.addEventListener('click',function(){
+    var done=function(){ cp.textContent='Link copiado'; };
+    if(navigator.clipboard&&navigator.clipboard.writeText){ navigator.clipboard.writeText(inp.value).then(done,function(){ inp.select(); try{document.execCommand('copy');done();}catch(e){} }); }
+    else { inp.select(); try{document.execCommand('copy');done();}catch(e){} }
+  });
+  document.getElementById('vr-cerrar').addEventListener('click',cerrar);
+  pop.addEventListener('click',function(e){ if(e.target===pop) cerrar(); });
+})();
+</script>
 {% endblock %}

@@ -55,7 +55,7 @@ def test_lista_datos_ficha_publica_y_captador_solo_roles_autorizados(tmp_path, m
     h = cliente('jose').get(URL).get_data(as_text=True)
     assert '3849695823' in h and 'US$ 80.000' in h and '30 %' in h
     assert 'https://online.grupoinmobiliarioforrent.com/inmueble/apartamento-venta-miravila-ma2z7t' in h
-    assert 'No aparece en Wasi' in h and 'Sin ficha' in h
+    assert 'No aparece en Wasi' in h and 'Ficha pública pendiente' in h
     assert 'Captador Uno' in h                      # admin ve captador
     h2 = cliente('herlinda').get(URL).get_data(as_text=True)
     assert 'Captador Uno' not in h2                 # asesora no lo ve, igual que en Inmuebles

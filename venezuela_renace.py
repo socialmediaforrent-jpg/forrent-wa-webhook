@@ -6,6 +6,8 @@ El link a la ficha pública sale de data/fichas_publicas_mapa.json (código -> u
 """
 import json
 import os
+import re
+from urllib.parse import quote
 
 _BASE = os.path.dirname(os.path.abspath(__file__))
 RUTA_DATOS = os.path.join(_BASE, 'data', 'venezuela_renace.json')
@@ -54,6 +56,19 @@ def _fuente(f):
     return {'rex': 'Rex', 'wasi': 'Wasi'}.get(f, f.capitalize())
 
 
+# Solo se comparte la ficha pública de For Rent Online en producción: /inmueble/<slug>-<token>.
+FICHA_RE = re.compile(r'^https://online\.grupoinmobiliarioforrent\.com/inmueble/[a-z0-9]+(?:-[a-z0-9]+)*$')
+
+
+def ficha_valida(url):
+    return bool(url) and bool(FICHA_RE.match(url))
+
+
+def titulo_compartir(tipo, zona, precio):
+    t = ' '.join(x for x in (tipo or 'Inmueble', 'en', zona) if x) if zona else (tipo or 'Inmueble')
+    return f'{t} · {precio}' if precio else t
+
+
 def cargar():
     d = _leer(RUTA_DATOS) or {}
     mapa = {}
@@ -71,10 +86,13 @@ def cargar():
             'precio': _precio(it.get('precio_usd')),
             'reserva': _pct(it.get('reserva_pct')),
             'captador': it.get('captador') or '',
-            'ficha': mapa.get(cod.upper(), ''),
+            'ficha': mapa.get(cod.upper(), '') if ficha_valida(mapa.get(cod.upper(), '')) else '',
             'no_encontrado': it.get('en_fuente') is False,
             'nota': it.get('nota') or '',
         })
+        f = filas[-1]
+        f['titulo_compartir'] = titulo_compartir(f['tipo'], f['zona'], f['precio'])
+        f['wa'] = ('https://wa.me/?text=' + quote(f"{f['titulo_compartir']}\n{f['ficha']}")) if f['ficha'] else ''
     return {
         'filas': filas,
         'actualizado': d.get('actualizado') or '',
