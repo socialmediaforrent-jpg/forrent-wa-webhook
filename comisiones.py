@@ -2,7 +2,7 @@
 
 Reglas de José (28-nov-2026):
 - El cierre nace en la ficha del cliente (la app sustituye al Sistema de Clientes) y crea la comisión.
-- Código único obligatorio: iniciales del asesor + número (AT-011). Vacíos y duplicados se bloquean.
+- Código único obligatorio: iniciales del asesor + número (AT-011) o iniciales + número + año (HG-07-2026). Vacíos y duplicados se bloquean.
   Los códigos históricos irregulares (AT-006/AT-8, sin código…) quedan como observación.
 - La planilla (PDF) la carga el líder. Cobros y pagos los registra el líder con comprobante; los pagos
   de salida al asesor los cierra Presidencia subiendo el comprobante.
@@ -36,7 +36,9 @@ INICIALES = {
     'ana': 'AT', 'herlinda': 'HG', 'cristina': 'CP', 'antonio': 'AP', 'maria': 'MT',
     'erika': 'EN', 'ireida': 'IP', 'miriam': 'MA', 'luz': 'LJ', 'jose': 'JP',
 }
-COD_RE = re.compile(r'^([A-Z]{2,3})-(\d{3,})$')
+# Formatos aceptados (José, 7-dic-2026): INICIALES-NNN (p. ej. AT-011, HG-005) o
+# INICIALES-NN-AAAA = iniciales + número de cierre del asesor + año (p. ej. HG-07-2026).
+COD_RE = re.compile(r'^([A-Z]{2,3})-(?:\d{3,}|\d{2,}-\d{4})$')
 
 
 def init(q, is_pg):
@@ -163,10 +165,10 @@ def validar_codigo(q, codigo, asesor_slug, asesor_nombre='', excluir_id=None):
     """'' si sirve; si no, el motivo. Bloquea vacío, formato, iniciales ajenas y duplicados."""
     c = norm_codigo(codigo)
     if not c:
-        return 'El código único es obligatorio (iniciales del asesor + número, p. ej. AT-011).'
+        return 'El código único es obligatorio (iniciales del asesor + número + año, p. ej. HG-07-2026).'
     m = COD_RE.match(c)
     if not m:
-        return 'Formato de código: iniciales del asesor + guion + número de 3 cifras (p. ej. AT-011).'
+        return 'Formato de código: iniciales del asesor + número + año (p. ej. HG-07-2026), o iniciales + número de 3 cifras (p. ej. AT-011).'
     ini = iniciales(asesor_slug, asesor_nombre)
     if ini and m.group(1) != ini:
         return f'El código debe empezar por las iniciales del asesor: {ini}-…'

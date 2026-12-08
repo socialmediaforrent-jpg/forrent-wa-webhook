@@ -1,0 +1,6 @@
+{
+ "_nota": "Submenú Inventario › Venezuela Renace. Lista de inmuebles que aceptan crédito hipotecario Venezuela Renace (búsqueda de Herlinda Guerrero en Rex y Wasi). Cargar TAL COMO viene el listado: no inventar % de reserva ni datos. Campos por inmueble: codigo, fuente (rex|wasi), tipo, zona, precio_usd (número), reserva_pct (número o null si no se conoce), captador (opcional; solo se muestra a admin/mercadeo/inventario), en_fuente (true/false/null: false = el código no aparece en Wasi ni en Rex), nota (opcional). El link a la ficha pública se toma de data/fichas_publicas_mapa.json por código.",
+ "actualizado": "",
+ "origen_listado": "Pendiente: el listado de Herlinda no se encontró en los correos revisados (8-dic-2026).",
+ "inmuebles": []
+}

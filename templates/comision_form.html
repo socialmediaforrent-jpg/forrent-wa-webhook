@@ -4,7 +4,7 @@
 {% macro v(k, dflt='') %}{{ f.get(k) if f.get(k) is not none else dflt }}{% endmacro %}
 <p class="back"><a href="{{ '/comisiones/' ~ c.id if c else '/comisiones' }}">← {{ 'Comisión' if c else 'Comisiones' }}</a></p>
 <h1 class="page">{{ 'Cargar planilla' if not (c and c.codigo) else 'Editar planilla' }}</h1>
-<p class="lead">La carga el líder con el PDF de la planilla. El código único es obligatorio: iniciales del asesor + número (p. ej. AT-011).</p>
+<p class="lead">La carga el líder con el PDF de la planilla. El código único es obligatorio: iniciales del asesor + número de cierre + año (p. ej. HG-07-2026). También se acepta iniciales + número (p. ej. AT-011).</p>
 {% if err %}<p class="alert err">{{ err }}</p>{% endif %}
 {% if c and c.cliente_id %}<p class="alert ok">Cierre registrado desde la ficha del cliente {{ c.cliente }}.</p>{% endif %}
 <form class="grid com-form" method="post" enctype="multipart/form-data">
@@ -13,7 +13,7 @@
     <select name="asesor" required data-asesor>
       {% for a in asesores %}<option value="{{ a.user }}" data-ini="{{ iniciales[a.user] }}" data-sig="{{ siguientes[a.user] }}" {{ 'selected' if (f.get('asesor') or (c.asesor_slug if c else '')) == a.user else '' }}>{{ a.name }}</option>{% endfor %}
     </select></label></div>
-  <div><label>Código único <input name="codigo" required maxlength="12" value="{{ v('codigo', (c.codigo if c and c.codigo else sugerido)) }}" pattern="[A-Za-z]{2,3}-[0-9]{3,}" data-codigo autocapitalize="characters"></label>
+  <div><label>Código único <input name="codigo" required maxlength="12" value="{{ v('codigo', (c.codigo if c and c.codigo else sugerido)) }}" pattern="[A-Za-z]{2,3}-([0-9]{3,}|[0-9]{2,}-[0-9]{4})" data-codigo autocapitalize="characters"></label>
     <span class="muted" data-cod-ayuda>Siguiente libre: {{ sugerido }}</span></div>
   <div><label>Operación <select name="tipo">{% for t in ('Venta', 'Alquiler') %}<option {{ 'selected' if v('tipo', c.tipo if c else '') == t else '' }}>{{ t }}</option>{% endfor %}</select></label></div>
   <div><label>Precio o canon US$ <input name="precio" inputmode="decimal" value="{{ v('precio', c.precio if c and c.precio else '') }}"></label></div>
