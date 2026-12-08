@@ -1308,6 +1308,9 @@ def _modulos_para(user_or_role):
     # El Planificador sale de Módulos y vive solo en Más, para rol admin (José y Luz).
     if admin:
         inv.append(s('Por revisar (carga)', '/inventario/cola'))
+    # Venezuela Renace (José, 8-dic 6:26 PM): entrada en la lista de submenús de Inventario en Módulos, debajo de
+    # «Por revisar (carga)», para todos los roles que entran a Inventario, incluidas las asesoras.
+    inv.append(s('Venezuela Renace', '/inventario/venezuela-renace'))
 
     # Solo el título, del mismo alto que «Clientes de Mi Equipo» (José, 27-nov 11:42 PM).
     cli = [s('Mis Clientes', '/mis-clientes')]
