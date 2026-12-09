@@ -1,0 +1,104 @@
+{
+ "lote": "luz-20261209",
+ "descripcion": "6 inmuebles enviados por Luz Jiménez por WhatsApp el 9-dic-2026 2:32 PM (Toronto); carga aprobada por José el 9-dic-2026 2:51 PM.",
+ "por": "carga luz 9-dic",
+ "crear": [
+  {
+   "codigo": "10636141",
+   "fuente": "wasi",
+   "tipo": "Apartamento",
+   "zona": "Av. Lecuna",
+   "precio_usd": "85000",
+   "m2": "65",
+   "hab": "2",
+   "banos": "1",
+   "puestos": "0",
+   "piso": "Piso medio",
+   "reserva": "10%",
+   "captador": "Juslene Álvarez",
+   "nota": "Etiqueta verde (según Luz, 9-dic). Disponibilidad por confirmar. Wasi (9-dic): Disponible, US$85.000, 65 m², 2 hab, 1 baño, sin puesto propio (hay estacionamiento en el edificio para alquilar), piso medio, ascensor operativo. Wasi lo clasifica como «Local Comercial» pero el título y la descripción dicen apartamento.",
+   "fotos_dir": "10636141",
+   "ficha_publica": {
+    "slug": "apartamento-venta-av-lecuna-523ewp",
+    "extras": [
+     "Piso medio",
+     "Ascensor operativo",
+     "Estacionamiento en el edificio para alquilar"
+    ],
+    "descripcion": "Apartamento de 65 m² en la Av. Lecuna, ubicado en piso medio. 2 habitaciones y 1 baño. El edificio tiene ascensor operativo y estacionamiento para alquilar dentro del mismo edificio."
+   }
+  },
+  {
+   "codigo": "5299364216",
+   "fuente": "rex",
+   "tipo": "Apartamento",
+   "zona": "Prado de María",
+   "precio_usd": "100000",
+   "m2": "96",
+   "hab": "3",
+   "banos": "2",
+   "puestos": "1",
+   "piso": "Piso 2",
+   "reserva": "10%",
+   "captador": "Edilia Gonzalez · Equilátero Bienes Raíces",
+   "nota": "Etiqueta amarilla (según Luz, 9-dic). Disponibilidad por confirmar. Rex (listado del portal, 9-dic): Activa, US$100.000, 96 m² (la descripción dice 95,66 m²), 3 hab, 2 baños, 1 puesto, piso 2, conjunto «Centro Comercial Automotriz», Av. Nueva Granada.",
+   "fotos_dir": "5299364216",
+   "ficha_publica": {
+    "slug": "apartamento-venta-prado-de-maria-wjsn6g",
+    "extras": [
+     "Piso 2",
+     "1 puesto de estacionamiento"
+    ],
+    "descripcion": "Amplio apartamento de 96 m² en Prado de María (Av. Nueva Granada), en el piso 2. 3 habitaciones, 2 baños y 1 puesto de estacionamiento. Zona céntrica con fácil acceso al transporte público y comercios."
+   }
+  },
+  {
+   "codigo": "5022175133",
+   "fuente": "rex",
+   "tipo": "Apartamento",
+   "zona": "El Paraíso",
+   "precio_usd": "100000",
+   "m2": "92",
+   "hab": "2",
+   "banos": "2",
+   "puestos": "1",
+   "piso": "Piso 15",
+   "reserva": "10%",
+   "captador": "",
+   "nota": "Etiqueta amarilla (según Luz, 9-dic). Disponibilidad por confirmar. Rex (listado del portal, 9-dic): Activa, US$100.000, 92 m², 2 hab, 2 baños, 1 puesto, piso 15, Residencias Paraíso (Los Verdes); cocina equipada y tanques de agua.",
+   "fotos_dir": "5022175133",
+   "ficha_publica": {
+    "slug": "apartamento-venta-el-paraiso-rj2qdw",
+    "extras": [
+     "Piso 15",
+     "Cocina equipada",
+     "Tanques de agua"
+    ],
+    "descripcion": "Apartamento de 92 m² en El Paraíso, Residencias Paraíso (Los Verdes), en el piso 15. 2 habitaciones, 2 baños y 1 puesto de estacionamiento. Cocina equipada y tanques de agua."
+   }
+  },
+  {
+   "codigo": "5804881648",
+   "fuente": "rex",
+   "tipo": "Apartamento",
+   "zona": "La California Norte",
+   "precio_usd": "93000",
+   "m2": "81",
+   "hab": "3",
+   "banos": "2",
+   "puestos": "1",
+   "piso": "",
+   "reserva": "5%",
+   "captador": "",
+   "nota": "Etiqueta verde (según Luz, 9-dic). Disponibilidad por confirmar. Rex (listado del portal, 9-dic): Activa, US$93.000, 81 m², 3 hab, 2 baños, 1 puesto, balcón. Ya tenía ficha pública.",
+   "ficha_slug_existente": "apartamento-venta-la-california-norte-7w45xs"
+  }
+ ],
+ "actualizar": [
+  {
+   "codigo": "5300523707",
+   "reserva_si_vacia": "10%",
+   "nota_agregar": "Luz (9-dic): acepta Venezuela Renace con 10% · etiqueta amarilla. Disponibilidad por confirmar."
+  }
+ ]
+}

@@ -67,6 +67,11 @@ def init(q, is_pg):
     q(f"""CREATE TABLE IF NOT EXISTS vr_log (
         id {serial}, inmueble_id INTEGER, evento TEXT NOT NULL, por TEXT, detalle TEXT, at TEXT NOT NULL)""")
     _migrar(q)
+    try:
+        aplicar_cargas(q)  # cargas de datos por lote (una sola vez por lote)
+    except Exception:
+        import logging
+        logging.getLogger(__name__).exception('vr_store.aplicar_cargas')
 
 
 def log(q, iid, evento, por, detalle=None):
@@ -546,3 +551,97 @@ def con_fotos(q, items):
             it['foto_db_id'] = ids[0]
             it['fotos_db'] = ids
     return items
+
+
+# ------------------------------------------------------------------ cargas de datos por lote (archivos del repo)
+# Una carga = carpeta data/vr_cargas/<lote>/ con carga.json (+ fotos/<codigo>/NN.jpg).
+# Se aplica UNA sola vez al arrancar: queda registrada en vr_log (evento 'carga_lote').
+# Solo agrega inmuebles que no existan (por código) y completa el % de reserva si está vacío; no borra ni pisa nada más.
+DIR_CARGAS = os.path.join(_BASE, 'data', 'vr_cargas')
+
+
+def _carga_aplicada(q, lote):
+    rows = q("SELECT detalle FROM vr_log WHERE evento='carga_lote'", fetch=True) or []
+    for r in rows:
+        try:
+            if (json.loads(r['detalle'] or '{}') or {}).get('lote') == lote:
+                return True
+        except (ValueError, TypeError):
+            pass
+    return False
+
+
+def aplicar_cargas(q):
+    """Aplica las cargas pendientes de data/vr_cargas/. Devuelve {lote: resumen}."""
+    res = {}
+    if not os.path.isdir(DIR_CARGAS):
+        return res
+    for lote in sorted(os.listdir(DIR_CARGAS)):
+        ruta = os.path.join(DIR_CARGAS, lote, 'carga.json')
+        cfg = _leer_json(ruta)
+        if not isinstance(cfg, dict):
+            continue
+        lote = _txt(cfg.get('lote')) or lote
+        if _carga_aplicada(q, lote):
+            continue
+        res[lote] = _aplicar_carga(q, lote, cfg, os.path.dirname(ruta))
+    return res
+
+
+def _aplicar_carga(q, lote, cfg, carpeta):
+    por = _txt(cfg.get('por')) or 'carga'
+    resumen = {'creados': [], 'actualizados': [], 'omitidos': [], 'fichas': []}
+    for it in cfg.get('crear') or []:
+        cod = _txt(it.get('codigo'))
+        if not cod:
+            continue
+        if por_codigo(q, cod):
+            resumen['omitidos'].append(cod)
+            continue
+        d = {k: _txt(it.get(k)) for k in CAMPOS}
+        d['fuente'] = d['fuente'].lower() or 'otra'
+        iid = crear(q, d, por)
+        resumen['creados'].append(cod)
+        fdir = _txt(it.get('fotos_dir'))
+        if fdir:
+            p = os.path.join(carpeta, fdir)
+            for fn in sorted(os.listdir(p)) if os.path.isdir(p) else []:
+                if fn.lower().endswith(('.jpg', '.jpeg', '.png', '.webp')):
+                    with open(os.path.join(p, fn), 'rb') as fh:
+                        agregar_foto(q, iid, fh.read(), por, 'carga')
+        slug_exist = _txt(it.get('ficha_slug_existente'))
+        fp = it.get('ficha_publica') or {}
+        if slug_exist:
+            set_slug(q, iid, slug_exist)
+        elif fp.get('slug') and fotos(q, iid):
+            slug = _txt(fp['slug'])
+            set_slug(q, iid, slug)
+            sincronizar_ficha(q, iid, por)
+            datos = ficha_db(q, slug) or {}
+            if fp.get('extras'):
+                datos['extras'] = [str(e) for e in fp['extras']]
+            if fp.get('descripcion'):
+                datos['descripcion'] = fp['descripcion']
+            guardar_ficha_db(q, slug, iid, datos)
+            resumen['fichas'].append(slug)
+    for it in cfg.get('actualizar') or []:
+        cod = _txt(it.get('codigo'))
+        for r in por_codigo(q, cod):
+            if int(r.get('archivado') or 0):
+                continue
+            cambios = {}
+            nueva_res = _txt(it.get('reserva_si_vacia'))
+            if nueva_res and not _txt(r.get('reserva')):
+                cambios['reserva'] = nueva_res
+            add = _txt(it.get('nota_agregar'))
+            nota = _txt(r.get('nota'))
+            if add and add not in nota:
+                cambios['nota'] = (nota + ' ' + add).strip()
+            if cambios:
+                sets = ', '.join(f'{k}=%s' for k in cambios)
+                q(f'UPDATE vr_inmuebles SET {sets}, updated_at=%s, updated_por=%s WHERE id=%s',
+                  tuple(cambios.values()) + (now_iso(), por, r['id']))
+                log(q, r['id'], 'carga_actualizado', por, {'lote': lote, 'cambios': cambios})
+                resumen['actualizados'].append(cod)
+    log(q, None, 'carga_lote', por, dict(resumen, lote=lote))
+    return resumen
