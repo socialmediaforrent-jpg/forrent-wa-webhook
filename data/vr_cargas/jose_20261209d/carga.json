@@ -1,0 +1,29 @@
+{
+  "lote": "jose_20261209d",
+  "descripcion": "Apartamento en La California Norte (US$83.000, 66 m²) enviado por José por WhatsApp el 9-dic-2026 5:26 PM; pedido de cargarlo 5:46 PM (Toronto).",
+  "por": "carga jose 9-dic d",
+  "crear": [
+    {
+      "codigo": "WA-LCN-20261209",
+      "fuente": "otra",
+      "tipo": "Apartamento",
+      "zona": "La California Norte",
+      "precio_usd": "83000",
+      "m2": "66",
+      "hab": "2",
+      "banos": "1",
+      "puestos": "",
+      "piso": "",
+      "reserva": "",
+      "captador": "",
+      "nota": "Asesor del flyer: Gustavo Zurita, sin teléfono. Posible mismo inmueble que Rex 580435858 (Lorwin Gustavo Zurita Perfeto, Visión Inmobiliaria VIP), pero con fotos distintas; sin confirmar. % de reserva: por confirmar. Etiqueta sísmica: por confirmar. Disponibilidad por confirmar. Flyer de WhatsApp (9-dic): La California Norte, 66 m², US$83.000 (acepta crédito), 2 habitaciones, 1 baño completamente remodelado, cocina totalmente remodelada. Sin código Rex/Wasi: José dice que no está ni en Wasi ni en Rex; código interno WA-LCN-20261209. Distinto del Rex 5804881648 (7w45xs).",
+      "fotos_dir": "lcn_whatsapp",
+      "ficha_publica": {
+        "slug": "apartamento-venta-la-california-norte-aqwu39",
+        "extras": ["Baño completamente remodelado", "Cocina totalmente remodelada", "Listo para mudarse"],
+        "descripcion": "Apartamento de 66 m² en La California Norte, con excelentes acabados. 2 habitaciones amplias y ventiladas, 1 baño moderno completamente remodelado y cocina totalmente remodelada. Listo para mudarse sin preocuparse por remodelaciones. Excelente oportunidad tanto para vivir como para invertir."
+      }
+    }
+  ],
+  "actualizar": []
+}

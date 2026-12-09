@@ -21,11 +21,11 @@ def test_carga_jose_b_agrega_5287121054_una_vez():
     assert 'Etiqueta amarilla' in r['nota']
     assert r['ficha_slug'] == 'apartamento-venta-andres-bello-m2vgs8'
     lotes = [x for x in appmod.q("SELECT detalle FROM vr_log WHERE evento='carga_lote'", fetch=True)]
-    assert len(lotes) == 3          # luz_20261209, jose_20261209b y jose_20261209c, cada uno una vez
+    assert len(lotes) == 4          # luz_20261209, jose_20261209b y jose_20261209c, cada uno una vez
     assert vr_store.aplicar_cargas(appmod.q) == {}
 
 
 def test_menu_18_filas():
     h = cliente('jose').get('/inventario/venezuela-renace').get_data(as_text=True)
-    assert h.count('<details class="vr-item">') == 19
+    assert h.count('<details class="vr-item">') == 20
     assert '5287121054' in h
