@@ -79,3 +79,44 @@ def fijar(q, slug, inactivo, *, motivo='', por=''):
         q('INSERT INTO portal_usuarios_inactivos (user_slug, inactivo, motivo, updated_at, updated_by) VALUES (%s,%s,%s,%s,%s)',
           (slug, val, (motivo or '')[:300], ts, (por or '')[:80]))
     return True, ''
+
+
+# ------------------------------------------------------------------ reactivaciones de una sola vez
+# José, 9-dic-2026 5:23 PM (Toronto): reactivar el usuario de Ana I. Teixeira. Reactivar = solo el acceso
+# (login). No la mete en ninguna rueda ni en la lógica de asignación: eso lo decide la lista de permitidos
+# (config/asesores_permitidos_asignacion.json: herlinda, miriam, cristina) y la pausa por inactividad.
+# Cada reactivación se aplica UNA sola vez; queda registrada en regla_config (clave reactivacion_usuario:<lote>).
+REACTIVACIONES_UNICAS = (
+    {'lote': 'ana_20261209', 'user': 'ana',
+     'motivo': 'Reactivada por orden de José (9-dic-2026 5:23 PM Toronto). Sin asignaciones hasta actualizar sus clientes sin estatus.'},
+)
+NO_TOCAR = frozenset({'maria', 'antonio', 'erika'})
+
+
+def _marca_aplicada(q, clave):
+    try:
+        return bool(q('SELECT valor FROM regla_config WHERE clave=%s', (clave,), fetch=True))
+    except Exception:
+        return None  # tabla no disponible: no aplicar
+
+
+def aplicar_reactivaciones(q):
+    """Aplica las reactivaciones pendientes (una sola vez cada una). Devuelve la lista de lotes aplicados."""
+    aplicados = []
+    for r in REACTIVACIONES_UNICAS:
+        slug = _slug(r.get('user'))
+        if not slug or slug in NO_TOCAR:
+            continue
+        clave = 'reactivacion_usuario:' + str(r['lote'])
+        ya = _marca_aplicada(q, clave)
+        if ya is None or ya:
+            continue
+        # La marca se registra ANTES de reactivar: si dos procesos arrancan a la vez, solo uno la aplica,
+        # y si alguien vuelve a inactivar a Ana más adelante, un reinicio no la reactiva otra vez.
+        try:
+            q('INSERT INTO regla_config (clave, valor, updated_at) VALUES (%s,%s,%s)', (clave, now_iso(), now_iso()))
+        except Exception:
+            continue
+        fijar(q, slug, False, motivo=r.get('motivo', ''), por='reactivacion ' + str(r['lote']))
+        aplicados.append(r['lote'])
+    return aplicados
