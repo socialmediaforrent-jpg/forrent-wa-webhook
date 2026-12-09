@@ -1,0 +1,35 @@
+{
+ "lote": "jose_20261209c",
+ "descripcion": "Wasi 10637339 (apartamento dúplex, Av. Baralt), pedido por José el 9-dic-2026 5:36 PM (Toronto).",
+ "por": "carga jose 9-dic c",
+ "crear": [
+  {
+   "codigo": "10637339",
+   "fuente": "wasi",
+   "tipo": "Apartamento dúplex",
+   "zona": "Av. Baralt",
+   "precio_usd": "95000",
+   "m2": "137",
+   "hab": "4",
+   "banos": "2",
+   "puestos": "0",
+   "piso": "Piso 8",
+   "reserva": "",
+   "captador": "",
+   "nota": "Captadora: Carmen (CFM), +58 414-1337877 (dato de José, 9-dic; apellido sin confirmar). En Wasi el contacto publicado es Richard Parra. % de reserva: por confirmar. Etiqueta sísmica: por confirmar. Disponibilidad por confirmar. Wasi (9-dic): Disponible, US$95.000, 137 m², 4 alcobas, 2 baños, 0 estacionamientos, piso 8, dúplex en dos niveles, balcón amplio, se vende amoblado, a 5 cuadras del Metro Capitolio.",
+   "fotos_dir": "10637339",
+   "ficha_publica": {
+    "slug": "apartamento-duplex-venta-av-baralt-j6w9qg",
+    "extras": [
+     "Dúplex en dos niveles",
+     "Piso 8",
+     "Amplio balcón",
+     "Se vende amoblado",
+     "A 5 cuadras del Metro Capitolio"
+    ],
+    "descripcion": "Espacioso apartamento dúplex de 137 m² en la Av. Baralt, en el centro de Caracas. Su distribución en dos niveles separa las áreas sociales de las zonas privadas. 4 habitaciones (3 con clóset de madera empotrado), 2 baños completos, sala-comedor y un amplio balcón. Bien conservado, listo para habitar o actualizar; se vende con el mobiliario. Excelente conectividad y a 5 cuadras de la estación de Metro Capitolio."
+   }
+  }
+ ],
+ "actualizar": []
+}
