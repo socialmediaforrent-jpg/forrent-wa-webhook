@@ -66,12 +66,12 @@ def test_lista_datos_ficha_publica_y_captador_solo_roles_autorizados(tmp_path, m
 
 def test_filas_contraidas_numeradas_con_foto(tmp_path, monkeypatch, inv_pw):
     h = cliente('jose').get(URL).get_data(as_text=True)
-    assert h.count('<details class="vr-item">') == 19       # 13 iniciales + 4 de la carga de Luz (9-dic) + 1 de José (9-dic b) + 1 dúplex Av. Baralt (9-dic c)
+    assert h.count('<details class="vr-item">') == 20       # 13 iniciales + 4 de la carga de Luz (9-dic) + 1 de José (9-dic b) + 1 dúplex Av. Baralt (9-dic c) + 1 Quinta Crespo (10-dic a)
     assert '<details class="vr-item" open' not in h          # todas contraídas
     nums = re.findall(r'<span class="vr-num">(\d+)</span>', h)
-    assert nums == [str(i) for i in range(1, 20)]
-    assert h.count('class="vr-thumb"') + h.count('vr-thumb vr-nofoto') == 19
-    assert h.count('Sin foto') == 0                            # los 19 tienen foto (portada de su ficha pública)
+    assert nums == [str(i) for i in range(1, 21)]
+    assert h.count('class="vr-thumb"') + h.count('vr-thumb vr-nofoto') == 20
+    assert h.count('Sin foto') == 0                            # los 20 tienen foto (portada de su ficha pública)
     assert h.count('Ficha pública pendiente') == 0
     assert '/static/inmuebles/apartamento-venta-la-california-norte-6sc699/t_01.jpg' in h
 

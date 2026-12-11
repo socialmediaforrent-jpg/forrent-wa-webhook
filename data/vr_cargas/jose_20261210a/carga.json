@@ -1,0 +1,25 @@
+{
+ "lote": "jose_20261210a",
+ "descripcion": "Wasi 10608942 (apartamento Quinta Crespo), aprobado por José el 10-dic-2026 (Toronto). Datos de info.wasi.co/x/10608942.",
+ "por": "carga jose 10-dic a",
+ "crear": [
+  {
+   "codigo": "10608942",
+   "fuente": "wasi",
+   "tipo": "Apartamento",
+   "zona": "Quinta Crespo",
+   "precio_usd": "75000",
+   "m2": "63,33",
+   "hab": "2",
+   "banos": "1",
+   "puestos": "0",
+   "piso": "",
+   "reserva": "",
+   "captador": "",
+   "nota": "Captadora: Yelitza Palma, RE/MAX VIP Asesores Inmobiliarios (Las Mercedes), +58 424-1381241 / +58 212-9942623, gerencia.lasmercedes@vip.remax.com.ve. % de reserva: por confirmar. Acepta crédito Venezuela Renace: por confirmar. Etiqueta sísmica: por confirmar. Wasi (info.wasi.co/x/10608942): Disponible, US$75.000, 63,33 m², 2 alcobas, 1 baño, 0 estacionamientos, usado, sala-comedor, cocina y lavandero, edificio de baja densidad, documentación lista para firmar. Ya tenía ficha pública.",
+   "fotos_dir": "10608942",
+   "ficha_slug_existente": "apartamento-venta-quinta-crespo-24cqts"
+  }
+ ],
+ "actualizar": []
+}
