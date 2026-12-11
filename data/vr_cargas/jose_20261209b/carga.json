@@ -1,0 +1,24 @@
+{
+  "lote": "jose_20261209b",
+  "descripcion": "Rex 5287121054 (Av. Andrés Bello), pedido por José el 9-dic-2026 4:05 PM (Toronto).",
+  "por": "carga jose 9-dic b",
+  "crear": [
+    {
+      "codigo": "5287121054",
+      "fuente": "rex",
+      "tipo": "Apartamento",
+      "zona": "Av. Andrés Bello",
+      "precio_usd": "90000",
+      "m2": "78",
+      "hab": "3",
+      "banos": "1",
+      "puestos": "1",
+      "piso": "Piso 4",
+      "reserva": "5% o 10%",
+      "captador": "Yeimily Quintero",
+      "nota": "Etiqueta amarilla (según José, 9-dic). Reserva 5% o 10% (dato interno). Rex (listado del portal, 9-dic): Activa, US$90.000, 78 m², 3 hab, 1 baño, 1 puesto asignado por condominio, piso 4, ascensor. Ya tenía ficha pública.",
+      "ficha_slug_existente": "apartamento-venta-andres-bello-m2vgs8"
+    }
+  ],
+  "actualizar": []
+}

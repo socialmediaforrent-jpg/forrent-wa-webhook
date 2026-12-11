@@ -367,6 +367,7 @@ def init_db():
         log.exception('visibilidad.init')
     try:
         usuarios_inactivos.init(q)  # Usuario inactivo: sin acceso (aditiva)
+        usuarios_inactivos.aplicar_reactivaciones(q)  # Reactivaciones de una sola vez (p. ej. Ana, 9-dic)
     except Exception:
         log.exception('usuarios_inactivos.init')
     try:

@@ -62,6 +62,10 @@ def preparar(item, base_url):
     slug = item['slug']
     n = int(item.get('fotos') or 0)
     carpeta = f'/static/inmuebles/{slug}'
+    # Fichas creadas desde Venezuela Renace guardan sus fotos en la base y anotan «fotos» = cantidad de fotos de la base,
+    # sin carpeta en static/inmuebles/<slug>/: no contar esas como fotos del repo (si no, salen duplicadas).
+    if n and item.get('fotos_db') and not os.path.isdir(os.path.join(_BASE, 'static', 'inmuebles', slug)):
+        n = 0
     fotos = [{'grande': f'{carpeta}/{i:02d}.jpg', 'mini': f'{carpeta}/t_{i:02d}.jpg'} for i in range(1, n + 1)]
     # Fotos guardadas en la base (subidas desde Venezuela Renace): van después de las del repo; si no hay del repo, son todas.
     fotos_db = [int(x) for x in (item.get('fotos_db') or [])]
