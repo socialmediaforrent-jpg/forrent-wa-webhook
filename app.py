@@ -5669,10 +5669,13 @@ def _com_adj(c):
 
 # Documentos de cada operación (José, 13-dic-2026 2:56 PM): tres botones de carga por operación abierta.
 # Se guardan en operacion_adjuntos (Postgres, sobreviven al redeploy). La planilla reutiliza el tipo 'comision'.
+# Orden (José, 13-dic-2026 4:23 PM): 1) documento de reserva (fija la comisión bruta y la inmobiliaria),
+# 2) planilla de distribución (reparte según la reserva), 3) comprobante de transferencia (según la planilla).
+# Solo cambian el orden y las etiquetas visibles; claves y tipos internos siguen igual.
 COM_DOCS = (
-    ('planilla', 'comision', 'Planilla', 'Cargar planilla'),
-    ('transferencia', 'com_transf', 'Comprobante de transferencia', 'Cargar comprobante de transferencia'),
     ('reserva', 'com_reserva', 'Documento de reserva', 'Cargar documento de reserva'),
+    ('planilla', 'comision', 'Planilla de distribución', 'Cargar planilla de distribución'),
+    ('transferencia', 'com_transf', 'Comprobante de transferencia', 'Cargar comprobante de transferencia'),
 )
 COM_DOC_TIPOS = tuple(d[1] for d in COM_DOCS)
 

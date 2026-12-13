@@ -128,7 +128,7 @@
   {% if gestor %}
   {% set ACC = 'application/pdf,image/jpeg,image/png,image/webp,image/gif,.pdf,.jpg,.jpeg,.png,.webp,.gif' %}
   <div class="com-docs">
-    {% for clave, titulo, boton in [('planilla', 'Planilla', 'Cargar planilla'), ('transferencia', 'Comprobante de transferencia', 'Cargar comprobante de transferencia'), ('reserva', 'Documento de reserva', 'Cargar documento de reserva')] %}
+    {% for clave, titulo, boton in [('reserva', 'Documento de reserva', 'Cargar documento de reserva'), ('planilla', 'Planilla de distribución', 'Cargar planilla de distribución'), ('transferencia', 'Comprobante de transferencia', 'Cargar comprobante de transferencia')] %}
     {% set n = (c.docs or {}).get(clave, 0) %}
     <div class="com-doc {{ 'ok' if n else 'falta' }}">
       <span class="com-doc-est">{{ titulo }}: <b>{{ ('Cargado (' ~ n ~ ')') if n else 'Falta' }}</b></span>

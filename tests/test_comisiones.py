@@ -476,7 +476,7 @@ def test_documentos_de_operacion_abierta_tres_botones(monkeypatch):
         assert txt in h
     assert f'/comisiones/{cid}/documentos/transferencia' in h and f'/comisiones/{cid}/documentos/reserva' in h
     d = cliente('ana').get(f'/comisiones/{cid}').get_data(as_text=True)
-    assert 'Documentos de la operación' in d and 'Falta: comprobante de transferencia, documento de reserva.' in d
+    assert 'Documentos de la operación' in d and 'Falta: documento de reserva, comprobante de transferencia.' in d
     # La planilla ya traía su PDF del historial: se ve como cargada
     assert 'Cargado (1)' in d
     antes_pl = _n_docs(cid, 'comision')
@@ -604,3 +604,27 @@ def test_sin_boton_cargar_planilla_arriba():
         h = cliente(slug).get('/comisiones').get_data(as_text=True)
         assert 'com-nueva' not in h and '+ Cargar planilla' not in h and 'href="/comisiones/nueva"' not in h, slug
     assert cliente('jose').get('/comisiones/nueva').status_code == 200
+
+
+def test_orden_documentos_reserva_planilla_transferencia():
+    """José (13-dic-2026, 4:23 PM): primero el documento de reserva, luego la planilla de distribución y por último
+    el comprobante de transferencia, en las tarjetas de la lista (Abiertas, Pagadas, Todas) y en el detalle."""
+    assert [d[0] for d in appmod.COM_DOCS] == ['reserva', 'planilla', 'transferencia']
+    assert [d[1] for d in appmod.COM_DOCS] == ['com_reserva', 'comision', 'com_transf']
+    orden_txt = ['Documento de reserva:', 'Planilla de distribución:', 'Comprobante de transferencia:']
+    c = cliente('jose')
+    for t in ('abiertas', 'pagadas', 'todas'):
+        h = c.get(f'/comisiones?t={t}').get_data(as_text=True)
+        bloques = h.split('<div class="com-docs">')[1:]
+        assert bloques, t
+        for b in bloques:
+            pos = [b.find(x) for x in orden_txt]
+            assert -1 not in pos and pos == sorted(pos), (t, pos)
+        assert '>Planilla: <' not in h
+    assert 'Cargar planilla de distribución' in c.get('/comisiones?t=abiertas').get_data(as_text=True)
+    ids = [r['id'] for r in appmod.q('SELECT id FROM comisiones ORDER BY id', fetch=True)]
+    for cid in ids[:3]:
+        d = c.get(f'/comisiones/{cid}').get_data(as_text=True)
+        pos = [d.find(f'id="doc-{k}"') for k in ('reserva', 'planilla', 'transferencia')]
+        assert -1 not in pos and pos == sorted(pos), (cid, pos)
+        assert '<b>Planilla de distribución</b>' in d

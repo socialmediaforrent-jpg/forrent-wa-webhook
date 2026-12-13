@@ -140,7 +140,7 @@
 <section class="sec com-docs-sec" id="documentos">
   <h2>Documentos de la operación</h2>
   {% set faltan = [] %}{% for d in docs if not d.n %}{% set _ = faltan.append(d.titulo|lower) %}{% endfor %}
-  <p class="com-docs-resumen {{ 'falta' if faltan else 'ok' }}">{% if faltan %}Falta: {{ faltan|join(', ') }}.{% else %}Documentos completos: planilla, comprobante de transferencia y documento de reserva.{% endif %}</p>
+  <p class="com-docs-resumen {{ 'falta' if faltan else 'ok' }}">{% if faltan %}Falta: {{ faltan|join(', ') }}.{% else %}Documentos completos: documento de reserva, planilla de distribución y comprobante de transferencia.{% endif %}</p>
   {% if not c.codigo %}<p class="muted">La planilla aún no tiene sus datos (código y cuotas). <a href="/comisiones/{{ c.id }}/planilla">Completar datos de la planilla</a>.</p>{% endif %}
   {% for d in docs %}
   <div class="com-doc-bloque {{ 'ok' if d.n else 'falta' }}" id="doc-{{ d.clave }}">
