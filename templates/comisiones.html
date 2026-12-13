@@ -2,7 +2,7 @@
 {% block body %}
 <div class="page-row">
   <h1 class="page">{{ 'Comisiones' if gestor else 'Mis Comisiones' }}</h1>
-  {% if gestor %}<a class="btn-sum com-nueva" href="/comisiones/nueva">+ Cargar planilla</a>{% endif %}
+  {# José (13-dic-2026, 4:19 PM): «mejor quita ese boton». Se quita «+ Cargar planilla»; la ruta /comisiones/nueva sigue existiendo. #}
 </div>
 <p class="lead">{% if gestor %}Del cierre al pago: planilla, cuotas, cobros a For Rent y pagos a cada asesor, con comprobantes.{% else %}Tu comisión de cada cierre, sus cuotas y lo que ya te pagaron.{% endif %}</p>
 {% if ok %}<p class="alert ok">{{ ok }}</p>{% endif %}

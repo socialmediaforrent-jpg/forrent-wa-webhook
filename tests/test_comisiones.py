@@ -251,7 +251,7 @@ def test_cierre_desde_ficha_del_cliente(monkeypatch):
 
 
 def test_modulo_comisiones_en_menu():
-    """«4. Comisiones» va directo a /comisiones, sin submenú; «+ Cargar planilla» vive en la página."""
+    """«4. Comisiones» va directo a /comisiones, sin submenú; el botón «+ Cargar planilla» se quitó de la página (José, 13-dic-2026 4:19 PM)."""
     for slug in ('cristina', 'ana', 'jose'):
         h = cliente(slug).get('/modulos').get_data(as_text=True)
         main = re.search(r'<main.*?</main>', h, re.S).group(0)
@@ -259,7 +259,8 @@ def test_modulo_comisiones_en_menu():
         assert 'Mis Comisiones' not in main and 'Cargar planilla' not in main, slug
         nav = re.search(r'<nav class="bottomnav".*?</nav>', h, re.S).group(0)
         assert '/comisiones/nueva' not in nav and 'Cargar planilla' not in nav, slug
-    assert 'href="/comisiones/nueva"' in cliente('ana').get('/comisiones').get_data(as_text=True)
+    # José (13-dic-2026, 4:19 PM): «mejor quita ese boton». Ya no hay botón a /comisiones/nueva en la página.
+    assert 'href="/comisiones/nueva"' not in cliente('ana').get('/comisiones').get_data(as_text=True)
     assert 'href="/comisiones/nueva"' not in cliente('cristina').get('/comisiones').get_data(as_text=True)
 
 
@@ -593,3 +594,13 @@ def test_pendiente_solo_mayoral_cuota2_y_campina():
     c2 = next(p for p in puntos if p['comision_id'] == 1)
     assert '26 dic 2026' in c2['txt'] and 'US$ 2.187,50' in c2['txt']
     assert viene == []
+
+
+def test_sin_boton_cargar_planilla_arriba():
+    """José (13-dic-2026, 4:19 PM): «mejor quita ese boton». Se quita el botón naranja «+ Cargar planilla» de arriba
+    a la derecha en /comisiones. La ruta /comisiones/nueva sigue existiendo y los botones «Cargar planilla» de cada
+    operación (subir el PDF) siguen igual."""
+    for slug in ('jose', 'ana'):
+        h = cliente(slug).get('/comisiones').get_data(as_text=True)
+        assert 'com-nueva' not in h and '+ Cargar planilla' not in h and 'href="/comisiones/nueva"' not in h, slug
+    assert cliente('jose').get('/comisiones/nueva').status_code == 200
