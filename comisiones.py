@@ -549,7 +549,9 @@ def agenda(comisiones_calc, proximos, hoy=None, asesor=None):
         titulo = f"{inm} ({c['codigo']})" if c.get('codigo') else inm
         base = dict(href=f"/comisiones/{c['id']}", comision_id=c['id'], cliente=c.get('cliente') or '',
                     inmueble=inm, tipo=c.get('tipo') or '')
-        if not asesor:
+        # José (13-dic-2026, 3:58 PM): «en pendiente arriba deben aparecer solo las 2 abiertas».
+        # Una comisión Pagada no pone avisos (p. ej. «Cobro … sin comprobante») en «Pendiente».
+        if not asesor and c.get('estado_clave') != 'pagada':
             # Avisos internos que no son cuotas ni el cierre sin planilla (antes «Alertas»).
             for tipo, txt in c.get('alertas') or []:
                 if tipo in ETIQUETA_EXTRA:

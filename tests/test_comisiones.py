@@ -541,3 +541,25 @@ def test_planilla_documento_no_rompe_cobros_ni_alertas(monkeypatch):
     despues = comisiones.calcular(comisiones.cargar(appmod.q, cid), date(2026, 11, 28), {('comision', cid): 1})
     assert [a[0] for a in antes['alertas']] == [a[0] for a in despues['alertas']]
     assert _cobro('ana', cid).headers['Location'].endswith('ok=cobro')
+
+
+def test_pendiente_no_muestra_avisos_de_pagadas():
+    """José (13-dic-2026, 3:58 PM): «en pendiente arriba deben aparecer solo las 2 abiertas».
+    Una comisión Pagada con avisos (cobro sin comprobante) no sale en «Pendiente»."""
+    hoy = date(2026, 12, 13)
+    pagada = {'id': 26, 'codigo': 'AT-012', 'asesor_slug': 'ana', 'asesor_nombre': 'Ana', 'inmueble': 'Sabana Grande',
+              'estado_clave': 'pagada', 'fecha_reserva': '2026-12-03',
+              'alertas': [('comprobante', 'Cobro de US$ 2.250,00 del 13/12/2026 sin comprobante.')],
+              'cuotas': [{'n': 1, 'estado': 'cobrada', 'monto': 2250}]}
+    abierta = {'id': 1, 'codigo': 'AT-010', 'asesor_slug': 'ana', 'asesor_nombre': 'Ana', 'inmueble': 'Mayoral',
+               'estado_clave': 'parcial', 'alertas': [('comprobante', 'Cobro de US$ 2.187,50 del 13/12/2026 sin comprobante.')],
+               'cuotas': [{'n': 1, 'estado': 'cobrada', 'monto': 2187.5},
+                          {'n': 2, 'estado': 'pendiente', 'fecha_prevista': '2026-12-26', 'monto': 2187.5}]}
+    sinpl = {'id': 22, 'codigo': None, 'asesor_slug': 'ana', 'asesor_nombre': 'Ana', 'inmueble': 'La Campiña',
+             'cliente': 'Wilmer Torres', 'estado_clave': 'sin_planilla', 'fecha_reserva': '2026-11-28', 'cuotas': [], 'alertas': []}
+    pend, viene = comisiones.agenda([pagada, abierta, sinpl], [], hoy)
+    ids_pend = {p.get('comision_id') for x in pend for p in x['puntos']}
+    assert 26 not in ids_pend
+    assert 22 in ids_pend and 1 in ids_pend
+    assert any(p.get('comision_id') == 1 and p['kind'] == 'aviso' for x in pend for p in x['puntos'])
+    assert {p.get('comision_id') for x in viene for p in x['puntos']} == {1}
