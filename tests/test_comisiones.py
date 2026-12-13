@@ -628,3 +628,12 @@ def test_orden_documentos_reserva_planilla_transferencia():
         pos = [d.find(f'id="doc-{k}"') for k in ('reserva', 'planilla', 'transferencia')]
         assert -1 not in pos and pos == sorted(pos), (cid, pos)
         assert '<b>Planilla de distribución</b>' in d
+
+
+def test_sin_texto_bajo_titulo_comisiones():
+    """José (13-dic-2026, 4:35 PM): «El texto que está debajo del título de comisiones, no quiero ver ese texto ahí.»
+    Se quita «Del cierre al pago…» para gestores; el texto bajo «Pendiente» sigue igual."""
+    for t in ('abiertas', 'pagadas', 'todas'):
+        h = cliente('jose').get(f'/comisiones?t={t}').get_data(as_text=True)
+        assert 'Del cierre al pago' not in h, t
+        assert 'Cobros vencidos o de hoy y cierres firmados sin cobrar' in h, t

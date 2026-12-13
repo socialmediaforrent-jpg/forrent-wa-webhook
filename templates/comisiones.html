@@ -4,7 +4,8 @@
   <h1 class="page">{{ 'Comisiones' if gestor else 'Mis Comisiones' }}</h1>
   {# José (13-dic-2026, 4:19 PM): «mejor quita ese boton». Se quita «+ Cargar planilla»; la ruta /comisiones/nueva sigue existiendo. #}
 </div>
-<p class="lead">{% if gestor %}Del cierre al pago: planilla, cuotas, cobros a For Rent y pagos a cada asesor, con comprobantes.{% else %}Tu comisión de cada cierre, sus cuotas y lo que ya te pagaron.{% endif %}</p>
+{# José (13-dic-2026, 4:35 PM): «El texto que está debajo del título de comisiones, no quiero ver ese texto ahí.» Se quita el texto de gestores. #}
+{% if not gestor %}<p class="lead">Tu comisión de cada cierre, sus cuotas y lo que ya te pagaron.</p>{% endif %}
 {% if ok %}<p class="alert ok">{{ ok }}</p>{% endif %}
 {% if err %}<p class="alert bad">{{ err }}</p>{% endif %}
 
