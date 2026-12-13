@@ -352,19 +352,18 @@ def test_agenda_pendiente_y_lo_que_viene(monkeypatch):
 
     h = cliente('jose').get('/comisiones').get_data(as_text=True)
     assert 'Pendiente y lo que viene' not in h and 'Alertas' not in h and 'com-al-list' not in h
-    assert h.index('<h2>Pendiente</h2>') < h.index('<h2>Lo que viene</h2>') < h.index('class="tabs"')
-    pend = _seccion(h, 'Pendiente', '<h2>Lo que viene</h2>')
-    viene = _seccion(h, 'Lo que viene', 'class="tabs"')
-    # Pendiente: cuota 1 vencida AT-010 y Wilmer sin planilla
+    # José (13-dic-2026, 4:08 PM): ya no hay sección «Lo que viene»; todo lo pendiente sale en «Pendiente».
+    assert '<h2>Pendiente</h2>' in h and 'Lo que viene' not in h
+    assert h.index('<h2>Pendiente</h2>') < h.index('class="tabs"')
+    pend = _seccion(h, 'Pendiente', 'class="tabs"')
+    # Pendiente: cuota 1 vencida AT-010, Wilmer sin planilla, cuota 2 26-dic y los próximos cierres abiertos
     assert 'Cuota 1 vencida' in pend and '24 nov 2026' in pend and 'Vencida' in pend and 'US$ 2.187,50' in pend
     assert 'Wilmer Torres' in pend and 'Cierre sin planilla' in pend and 'monto sin definir' in pend
-    assert 'Cuota 2' not in pend and 'Maite' not in pend and 'Leidy' not in pend
-    # Lo que viene: cuota 2 26-dic, Maite 1-dic (Cristina), Leidy 4-dic (Herlinda), agrupado y por fecha
-    assert 'Cuota 2' in viene and '26 dic 2026' in viene
-    assert 'Maite Pineda Forgione' in viene and '1 dic 2026' in viene and 'Próximo cierre' in viene
-    assert 'Leidy Repillosa' in viene and 'Jin Yang' in viene and '4 dic 2026' in viene and '29-nov' in viene
-    assert 'Wilmer' not in viene and 'Cuota 1' not in viene
-    assert viene.index('Cristina Paiva') < viene.index('Herlinda Guerrero') < viene.index('Ana Teixeira')
+    assert 'Cuota 2' in pend and '26 dic 2026' in pend
+    assert 'Maite Pineda Forgione' in pend and '1 dic 2026' in pend and 'Próximo cierre' in pend
+    assert 'Leidy Repillosa' in pend and 'Jin Yang' in pend and '4 dic 2026' in pend and '29-nov' in pend
+    assert 'Falta comprobante' not in pend
+    assert 'Registrar próximo cierre' in pend
     # Sin duplicados: cada punto una sola vez en la página de agenda
     assert h.count('Cuota 1 vencida') == 1 and h.count('Wilmer Torres.') == 1
     assert 'Reparto que no suma' not in h and 'alerta' not in h.split('class="tabs"')[1]
@@ -373,7 +372,7 @@ def test_agenda_pendiente_y_lo_que_viene(monkeypatch):
     ha = cliente('ana').get('/comisiones').get_data(as_text=True)
     assert 'Mayoral' in ha and 'Wilmer Torres' in ha and 'Leidy Repillosa' in ha and 'Maite Pineda' in ha
     hc = cliente('cristina').get('/comisiones').get_data(as_text=True)
-    assert 'Maite Pineda Forgione' in _seccion(hc, 'Lo que viene', 'class="tabs"')
+    assert 'Maite Pineda Forgione' in _seccion(hc, 'Pendiente', 'class="tabs"')
     assert 'Wilmer Torres' not in hc and 'Leidy Repillosa' not in hc and 'AT-010' not in hc
     assert 'Ya se firmó' not in hc and 'Registrar próximo cierre' not in hc
     hh = cliente('herlinda').get('/comisiones').get_data(as_text=True)
@@ -381,7 +380,8 @@ def test_agenda_pendiente_y_lo_que_viene(monkeypatch):
 
 
 def test_agenda_regla_de_fechas():
-    """Hoy o antes → Pendiente; futuro → Lo que viene; cierre firmado sin planilla → Pendiente."""
+    """Cierre firmado sin planilla → Pendiente; desde el 13-dic-2026 (José, 4:08 PM) las cuotas y
+    próximos cierres futuros también van a Pendiente y «Lo que viene» queda vacío."""
     hoy = date(2026, 11, 28)
     c = {'id': 1, 'codigo': 'AT-010', 'asesor_slug': 'ana', 'asesor_nombre': 'Ana', 'inmueble': 'X',
          'estado_clave': 'pendiente', 'alertas': [],
@@ -398,7 +398,8 @@ def test_agenda_regla_de_fechas():
     flat = lambda g: [(p['kind'], p.get('cuota_n'), p.get('cliente')) for x in g for p in x['puntos']]
     fp, fv = flat(pend), flat(viene)
     assert ('cuota', 1, '') in fp and ('sin_planilla', None, 'W') in fp and ('proximo_cierre', None, 'Hoy') in fp
-    assert ('cuota', 2, '') in fv and ('proximo_cierre', None, 'Futuro') in fv
+    assert ('cuota', 2, '') in fp and ('proximo_cierre', None, 'Futuro') in fp
+    assert fv == []
     assert not any(k == 'cuota' and n == 3 for k, n, _ in fp + fv)
     txt = [p['txt'] for x in pend for p in x['puntos'] if p['kind'] == 'cuota'][0]
     assert 'vence hoy' in txt and 'US$ 10,00' in txt
@@ -561,5 +562,34 @@ def test_pendiente_no_muestra_avisos_de_pagadas():
     ids_pend = {p.get('comision_id') for x in pend for p in x['puntos']}
     assert 26 not in ids_pend
     assert 22 in ids_pend and 1 in ids_pend
-    assert any(p.get('comision_id') == 1 and p['kind'] == 'aviso' for x in pend for p in x['puntos'])
-    assert {p.get('comision_id') for x in viene for p in x['puntos']} == {1}
+    # 4:08 PM: los avisos internos ya no salen arriba; la cuota 2 futura de AT-010 sí, en Pendiente.
+    assert not any(p['kind'] == 'aviso' for x in pend for p in x['puntos'])
+    assert any(p.get('comision_id') == 1 and p['kind'] == 'cuota' and p.get('cuota_n') == 2 for x in pend for p in x['puntos'])
+    assert viene == []
+
+
+def test_pendiente_solo_mayoral_cuota2_y_campina():
+    """José (13-dic-2026, 4:08 PM): «Elimina eso de lo que viene, para que únicamente quede pendiente
+    segunda parte de mayoral y la campiña, y ya.» Con los datos reales de producción de ese día."""
+    hoy = date(2026, 12, 13)
+    aviso = lambda m: [('comprobante', f'Cobro de US$ {m} del 13/12/2026 sin comprobante.')]
+    def pag(cid, cod, nombre='Ana'):
+        return {'id': cid, 'codigo': cod, 'asesor_slug': 'ana', 'asesor_nombre': nombre, 'inmueble': cod,
+                'estado_clave': 'pagada', 'alertas': aviso('1,00'), 'cuotas': [{'n': 1, 'estado': 'cobrada', 'monto': 1}]}
+    mayoral = {'id': 1, 'codigo': 'AT-010', 'asesor_slug': 'ana', 'asesor_nombre': 'Ana Teixeira',
+               'inmueble': 'Apartamento Residencias Mayoral Plaza, Santa Mónica, Caracas', 'estado_clave': 'parcial',
+               'fecha_firma': '2026-11-25', 'alertas': aviso('2.187,50'),
+               'cuotas': [{'n': 1, 'estado': 'cobrada', 'fecha_prevista': '2026-11-24', 'monto': 2187.5},
+                          {'n': 2, 'estado': 'pendiente', 'fecha_prevista': '2026-12-26', 'monto': 2187.5}]}
+    campina = {'id': 22, 'codigo': None, 'asesor_slug': 'ana', 'asesor_nombre': 'Ana I. Teixeira',
+               'inmueble': 'Casa en Urb. La Campiña, Caracas', 'cliente': 'Wilmer Torres',
+               'estado_clave': 'sin_planilla', 'fecha_reserva': '2026-11-28', 'cuotas': [], 'alertas': []}
+    prox = [{'id': 1, 'estado': 'convertido', 'comision_id': 27, 'asesor_slug': 'herlinda', 'fecha_prevista': '2026-12-04'},
+            {'id': 2, 'estado': 'convertido', 'comision_id': 25, 'asesor_slug': 'cristina', 'fecha_prevista': '2026-12-01'}]
+    pend, viene = comisiones.agenda([mayoral, campina, pag(24, 'AT-011'), pag(25, 'CP-005'), pag(26, 'AT-012'),
+                                     pag(27, 'HG-007')], prox, hoy)
+    puntos = [p for x in pend for p in x['puntos']]
+    assert sorted((p['comision_id'], p['kind'], p.get('cuota_n')) for p in puntos) == [(1, 'cuota', 2), (22, 'sin_planilla', None)]
+    c2 = next(p for p in puntos if p['comision_id'] == 1)
+    assert '26 dic 2026' in c2['txt'] and 'US$ 2.187,50' in c2['txt']
+    assert viene == []

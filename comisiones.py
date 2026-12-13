@@ -549,15 +549,9 @@ def agenda(comisiones_calc, proximos, hoy=None, asesor=None):
         titulo = f"{inm} ({c['codigo']})" if c.get('codigo') else inm
         base = dict(href=f"/comisiones/{c['id']}", comision_id=c['id'], cliente=c.get('cliente') or '',
                     inmueble=inm, tipo=c.get('tipo') or '')
-        # José (13-dic-2026, 3:58 PM): «en pendiente arriba deben aparecer solo las 2 abiertas».
-        # Una comisión Pagada no pone avisos (p. ej. «Cobro … sin comprobante») en «Pendiente».
-        if not asesor and c.get('estado_clave') != 'pagada':
-            # Avisos internos que no son cuotas ni el cierre sin planilla (antes «Alertas»).
-            for tipo, txt in c.get('alertas') or []:
-                if tipo in ETIQUETA_EXTRA:
-                    pend.append(_item('aviso', (c.get('fecha_firma') or c.get('fecha_reserva') or '')[:10] or None,
-                                      slug, nom, estado=ETIQUETA_EXTRA[tipo], estado_clave=tipo, titulo=titulo,
-                                      txt=txt, orden=7, **base))
+        # José (13-dic-2026, 4:08 PM): «Elimina eso de lo que viene, para que únicamente quede pendiente
+        # segunda parte de mayoral y la campiña, y ya.» Los avisos internos (p. ej. «Cobro … sin comprobante»)
+        # ya no salen arriba; el estado de los documentos sigue en la lista y en el detalle de cada comisión.
         if c.get('estado_clave') == 'pagada':
             continue
         if c.get('estado_clave') == 'sin_planilla' or not (c.get('cuotas') or []):
@@ -603,8 +597,9 @@ def agenda(comisiones_calc, proximos, hoy=None, asesor=None):
                     etxt = f'Cuota {n} vence el {fecha_corta(fp)} (faltan {dias} día{"s" if dias > 1 else ""})'
                 else:
                     est, clave, etxt = 'Por cobrar', 'pendiente', f'Cuota {n} · {fecha_corta(fp)}'
-                viene.append(_item('cuota', fp, slug, nom, estado=est, estado_clave=clave, titulo=titulo,
-                                   txt=f'{etxt} · {monto}{extra}', cuota_n=n, orden=1, **base))
+                # Cuotas con fecha futura también van a «Pendiente» (José, 13-dic-2026 4:08 PM): ya no hay «Lo que viene».
+                pend.append(_item('cuota', fp, slug, nom, estado=est, estado_clave=clave, titulo=titulo,
+                                  txt=f'{etxt} · {monto}{extra}', cuota_n=n, orden=1, **base))
     for p in proximos or []:
         if (p.get('estado') or 'proximo') != 'proximo':
             continue
@@ -623,5 +618,5 @@ def agenda(comisiones_calc, proximos, hoy=None, asesor=None):
                    estado_clave='proximo_cierre', titulo=titulo, txt=txt, href='', comision_id=p.get('comision_id'),
                    proximo_id=p['id'], cliente=cli, inmueble=inm, tipo=tipo, nota=nota, fecha_prevista=fp,
                    cliente_id=p.get('cliente_id') or '', orden=3)
-        (viene if (d and d > hoy) else pend).append(it)
+        pend.append(it)  # Próximos cierres abiertos también en «Pendiente» (José, 13-dic-2026 4:08 PM)
     return _agrupar(pend), _agrupar(viene)
