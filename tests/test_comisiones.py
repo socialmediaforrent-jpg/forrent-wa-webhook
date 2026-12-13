@@ -636,4 +636,6 @@ def test_sin_texto_bajo_titulo_comisiones():
     for t in ('abiertas', 'pagadas', 'todas'):
         h = cliente('jose').get(f'/comisiones?t={t}').get_data(as_text=True)
         assert 'Del cierre al pago' not in h, t
-        assert 'Cobros vencidos o de hoy y cierres firmados sin cobrar' in h, t
+        # José (13-dic-2026, 4:40 PM): «quita el texto debajo de pendientes».
+        assert 'Cobros vencidos o de hoy y cierres firmados sin cobrar' not in h, t
+        assert '<h2>Pendiente</h2>' in h, t
