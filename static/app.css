@@ -912,3 +912,19 @@ div.mod.mod-directo{background:transparent;box-shadow:none;padding:0}
 /* Mientras se busca, el embudo y sus listas dejan su sitio a los resultados */
 .cool-sheet.bus-activo [data-embudo-root],.cool-sheet.bus-activo .embudo-lista,.cool-sheet.bus-activo .cool-kpis{display:none !important}
 [data-bus-host]{display:contents}
+
+/* Comisiones: documentos de cada operación (planilla, comprobante de transferencia, documento de reserva) */
+.com-item-docs .com-card{border-radius:12px 12px 0 0}
+.com-docs{background:#fff;border:1px solid #eceef2;border-top:1px dashed #eceef2;border-radius:0 0 12px 12px;padding:8px 12px 10px;display:flex;flex-direction:column;gap:8px;box-shadow:0 1px 2px rgba(17,17,17,.04)}
+.com-doc{display:flex;flex-direction:column;align-items:flex-start;gap:6px}
+.com-doc-est{font-size:13px;color:var(--muted,#6b7280)}
+.com-doc.ok .com-doc-est b{color:#1a7f37}
+.com-doc.falta .com-doc-est b{color:#b42318}
+.com-doc form{margin:0}
+.com-doc-btn{min-height:38px;padding:8px 12px;font-size:13px;margin:0}
+.com-docs-sec .com-doc-bloque{border-top:1px solid var(--linea,#eceef2);padding:10px 0}
+.com-doc-cab{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.com-doc-form{margin:8px 0 0}
+.com-docs-resumen{font-weight:700;margin:4px 0 8px}
+.com-docs-resumen.ok{color:#1a7f37}
+.com-docs-resumen.falta{color:#b42318}

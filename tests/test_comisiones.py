@@ -34,7 +34,7 @@ FILAS = [
 def _limpia():
     for t in ('comisiones', 'comision_cuotas', 'comision_cobros', 'comision_pagos', 'comision_proximos'):
         appmod.q(f'DELETE FROM {t}')
-    appmod.q("DELETE FROM operacion_adjuntos WHERE tipo IN ('comision','com_cobro','com_pago')")
+    appmod.q("DELETE FROM operacion_adjuntos WHERE tipo IN ('comision','com_cobro','com_pago','com_transf','com_reserva')")
 
 
 def _importar(monkeypatch, filas=FILAS):
@@ -452,3 +452,92 @@ def test_detalle_sin_bloque_de_alertas(monkeypatch):
     assert 'com-al-list' not in h and 'Cuota vencida' not in h and 'Pendiente' in h
     hc = cliente('ana').get(f'/comisiones/{cid}').get_data(as_text=True)
     assert 'com-al-list' not in hc
+
+
+# ---- Documentos de cada operación abierta (José, 13-dic-2026): planilla, comprobante de transferencia, documento de reserva
+def _subir(slug, cid, clave, nombre='doc.pdf', data=PDF, tok=True, **kw):
+    f = {'csrf': csrf(slug) if tok else 'mal', 'archivo': (io.BytesIO(data), nombre)}
+    f.update(kw)
+    return cliente(slug).post(f'/comisiones/{cid}/documentos/{clave}', data=f, content_type='multipart/form-data')
+
+
+def _n_docs(cid, tipo):
+    return len(appmod.q('SELECT id FROM operacion_adjuntos WHERE tipo=%s AND registro_id=%s', (tipo, cid), fetch=True))
+
+
+def test_documentos_de_operacion_abierta_tres_botones(monkeypatch):
+    _limpia()
+    _importar(monkeypatch)
+    cid = _id('AT-010')  # abierta (cuotas pendientes)
+    h = cliente('ana').get('/comisiones?t=abiertas').get_data(as_text=True)
+    for txt in ('Cargar planilla', 'Cargar comprobante de transferencia', 'Cargar documento de reserva'):
+        assert txt in h
+    assert f'/comisiones/{cid}/documentos/transferencia' in h and f'/comisiones/{cid}/documentos/reserva' in h
+    d = cliente('ana').get(f'/comisiones/{cid}').get_data(as_text=True)
+    assert 'Documentos de la operación' in d and 'Falta: comprobante de transferencia, documento de reserva.' in d
+    # La planilla ya traía su PDF del historial: se ve como cargada
+    assert 'Cargado (1)' in d
+    antes_pl = _n_docs(cid, 'comision')
+    for clave, tipo, nombre in (('planilla', 'comision', 'planilla2.pdf'), ('transferencia', 'com_transf', 'transf.pdf'),
+                                ('reserva', 'com_reserva', 'reserva.pdf')):
+        r = _subir('ana', cid, clave, nombre)
+        assert r.status_code == 302 and f'ok=doc_{clave}' in r.headers['Location'], clave
+        assert _n_docs(cid, tipo) == (antes_pl + 1 if clave == 'planilla' else 1)
+    # También PNG/JPEG y volver a la lista con ancla
+    r = _subir('jose', cid, 'transferencia', 'foto.png', b'\x89PNG\r\n\x1a\n' + b'\x00' * 16, volver='abiertas')
+    assert r.headers['Location'].startswith('/comisiones?t=abiertas&ok=doc_transferencia') and r.headers['Location'].endswith(f'#com-{cid}')
+    d = cliente('ana').get(f'/comisiones/{cid}').get_data(as_text=True)
+    assert 'Documentos completos' in d and 'transf.pdf' in d and 'reserva.pdf' in d and 'foto.png' in d and 'planilla2.pdf' in d
+    # Ver y descargar: sobreviven en la base (BYTEA/BLOB) y se sirven con su tipo
+    aid = appmod.q("SELECT id FROM operacion_adjuntos WHERE tipo='com_reserva' AND registro_id=%s", (cid,), fetch=True)[0]['id']
+    v = cliente('ana').get(f'/comisiones/{cid}/adjuntos/com_reserva/{cid}/{aid}')
+    assert v.status_code == 200 and v.data == PDF and v.mimetype == 'application/pdf'
+    dl = cliente('jose').get(f'/comisiones/{cid}/adjuntos/com_reserva/{cid}/{aid}?dl=1')
+    assert dl.status_code == 200 and 'attachment' in dl.headers.get('Content-Disposition', '')
+    # El adjunto de otra operación no se sirve con este cid
+    assert cliente('ana').get(f"/comisiones/{_id('CP-004')}/adjuntos/com_reserva/{_id('CP-004')}/{aid}").status_code == 404
+
+
+def test_documentos_permisos_y_validaciones(monkeypatch):
+    _limpia()
+    _importar(monkeypatch)
+    cid = _id('AT-010')
+    # El asesor, otra asesora y sin sesión no cargan ni ven los documentos
+    assert _subir('ana', cid, 'reserva').status_code == 302
+    aid = appmod.q("SELECT id FROM operacion_adjuntos WHERE tipo='com_reserva' AND registro_id=%s", (cid,), fetch=True)[0]['id']
+    for slug in ('herlinda', 'cristina'):
+        assert _subir(slug, cid, 'reserva').status_code == 403
+        assert cliente(slug).get(f'/comisiones/{cid}/adjuntos/com_reserva/{cid}/{aid}').status_code == 403
+    assert _n_docs(cid, 'com_reserva') == 1
+    assert appmod.app.test_client().post(f'/comisiones/{cid}/documentos/reserva').status_code in (302, 401, 403)
+    # La asesora dueña de su comisión no ve el bloque de documentos ni los botones
+    cp = _id('CP-004')
+    hc = cliente('cristina').get(f'/comisiones/{cp}').get_data(as_text=True)
+    assert 'Documentos de la operación' not in hc and 'Cargar documento de reserva' not in hc
+    assert 'Cargar documento de reserva' not in cliente('cristina').get('/comisiones?t=todas').get_data(as_text=True)
+    # Validaciones: clave inexistente, CSRF, sin archivo, tipo no permitido, pagada
+    assert _subir('ana', cid, 'otra').status_code == 404
+    r = _subir('ana', cid, 'transferencia', tok=False)
+    assert r.status_code == 302 and 'err=' in r.headers['Location'] and _n_docs(cid, 'com_transf') == 0
+    r = cliente('ana').post(f'/comisiones/{cid}/documentos/transferencia', data={'csrf': csrf('ana')}, content_type='multipart/form-data')
+    assert 'err=' in r.headers['Location'] and _n_docs(cid, 'com_transf') == 0
+    r = _subir('ana', cid, 'transferencia', 'virus.exe', b'MZ\x90\x00')
+    assert 'err=' in r.headers['Location'] and _n_docs(cid, 'com_transf') == 0
+    pagada = _id('CP-004')
+    r = _subir('jose', pagada, 'transferencia')
+    assert 'err=' in r.headers['Location'] and _n_docs(pagada, 'com_transf') == 0
+    # Pagada: se ve el estado pero sin botones de carga
+    d = cliente('jose').get(f'/comisiones/{pagada}').get_data(as_text=True)
+    assert 'Documentos de la operación' in d and 'Cargar comprobante de transferencia' not in d
+
+
+def test_planilla_documento_no_rompe_cobros_ni_alertas(monkeypatch):
+    _limpia()
+    _importar(monkeypatch)
+    cid = _id('AT-010')
+    antes = comisiones.calcular(comisiones.cargar(appmod.q, cid), date(2026, 11, 28))
+    assert _subir('ana', cid, 'transferencia').status_code == 302
+    assert _subir('ana', cid, 'reserva').status_code == 302
+    despues = comisiones.calcular(comisiones.cargar(appmod.q, cid), date(2026, 11, 28), {('comision', cid): 1})
+    assert [a[0] for a in antes['alertas']] == [a[0] for a in despues['alertas']]
+    assert _cobro('ana', cid).headers['Location'].endswith('ok=cobro')

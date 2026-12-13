@@ -4,7 +4,7 @@
 <p class="back"><a href="/comisiones">← Comisiones</a></p>
 <div class="page-row">
   <h1 class="page">{{ c.codigo or 'Cierre sin código' }}</h1>
-  {% if not c.historico %}<a class="btn-sum com-nueva" href="/comisiones/{{ c.id }}/planilla">{{ 'Cargar planilla' if not c.codigo else 'Editar planilla' }}</a>{% endif %}
+  {% if not c.historico %}<a class="btn-sum com-nueva" href="/comisiones/{{ c.id }}/planilla">{{ 'Completar datos de la planilla' if not c.codigo else 'Editar datos de la planilla' }}</a>{% endif %}
 </div>
 {% if ok %}<p class="alert ok">{{ ok }}</p>{% endif %}
 {% if err %}<p class="alert err">{{ err }}</p>{% endif %}
@@ -137,11 +137,26 @@
   </ul>{% endif %}
 </section>
 
-<section class="sec">
-  <h2>Planilla y comprobantes</h2>
-  {% if adj_planilla %}
-  <ul class="adj-list">{% for a in adj_planilla %}<li><a href="/comisiones/{{ c.id }}/adjuntos/comision/{{ c.id }}/{{ a.id }}" target="_blank" rel="noopener">{{ a.nombre }}</a><span class="adj-meta">{{ a.tam_fmt }} · {{ a.mime_corto }}</span><a class="adj-dl" href="/comisiones/{{ c.id }}/adjuntos/comision/{{ c.id }}/{{ a.id }}?dl=1">Descargar</a></li>{% endfor %}</ul>
-  {% else %}<div class="empty">Sin PDF de planilla.</div>{% endif %}
+<section class="sec com-docs-sec" id="documentos">
+  <h2>Documentos de la operación</h2>
+  {% set faltan = [] %}{% for d in docs if not d.n %}{% set _ = faltan.append(d.titulo|lower) %}{% endfor %}
+  <p class="com-docs-resumen {{ 'falta' if faltan else 'ok' }}">{% if faltan %}Falta: {{ faltan|join(', ') }}.{% else %}Documentos completos: planilla, comprobante de transferencia y documento de reserva.{% endif %}</p>
+  {% if not c.codigo %}<p class="muted">La planilla aún no tiene sus datos (código y cuotas). <a href="/comisiones/{{ c.id }}/planilla">Completar datos de la planilla</a>.</p>{% endif %}
+  {% for d in docs %}
+  <div class="com-doc-bloque {{ 'ok' if d.n else 'falta' }}" id="doc-{{ d.clave }}">
+    <div class="com-doc-cab"><b>{{ d.titulo }}</b><span class="pill{{ ' asig' if d.n else '' }}">{{ ('Cargado (' ~ d.n ~ ')') if d.n else 'Falta' }}</span></div>
+    {% if d.archivos %}
+    <ul class="adj-list">{% for a in d.archivos %}<li><a href="/comisiones/{{ c.id }}/adjuntos/{{ d.tipo }}/{{ c.id }}/{{ a.id }}" target="_blank" rel="noopener">{{ a.nombre }}</a><span class="adj-meta">{{ a.tam_fmt }} · {{ a.mime_corto }} · {{ (a.created_at or '')[:10] }}</span><a class="adj-dl" href="/comisiones/{{ c.id }}/adjuntos/{{ d.tipo }}/{{ c.id }}/{{ a.id }}?dl=1">Descargar</a></li>{% endfor %}</ul>
+    {% else %}<div class="empty">Sin {{ d.titulo|lower }}.</div>{% endif %}
+    {% if abierta %}
+    <form class="com-doc-form" method="post" action="/comisiones/{{ c.id }}/documentos/{{ d.clave }}" enctype="multipart/form-data">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label class="btn-sum com-doc-btn">{{ d.boton }}<input type="file" name="archivo" accept="{{ ACC }}" multiple hidden onchange="if(this.files.length)this.form.submit()"></label>
+    </form>
+    {% endif %}
+  </div>
+  {% endfor %}
+  {% if not abierta %}<p class="muted">Operación pagada: los documentos se consultan aquí; la carga está disponible mientras la operación esté abierta.</p>{% endif %}
   {% if c.comprobante_hist %}<p class="com-obs"><b>Comprobante (historial):</b><br>{{ c.comprobante_hist|replace('\n', '<br>'|safe) }}</p>{% endif %}
   {% if c.cuadrado_presidencia %}<p class="com-obs"><b>Cuadrado por Presidencia (28-nov-2026).</b> José revisó el reparto de este cierre y cuadraba.</p>{% endif %}
   {% if c.observaciones %}<p class="com-obs"><b>Observaciones:</b><br>{{ c.observaciones|replace('\n', '<br>'|safe) }}</p>{% endif %}

@@ -5667,6 +5667,33 @@ def _com_adj(c):
     return out
 
 
+# Documentos de cada operación (José, 13-dic-2026 2:56 PM): tres botones de carga por operación abierta.
+# Se guardan en operacion_adjuntos (Postgres, sobreviven al redeploy). La planilla reutiliza el tipo 'comision'.
+COM_DOCS = (
+    ('planilla', 'comision', 'Planilla', 'Cargar planilla'),
+    ('transferencia', 'com_transf', 'Comprobante de transferencia', 'Cargar comprobante de transferencia'),
+    ('reserva', 'com_reserva', 'Documento de reserva', 'Cargar documento de reserva'),
+)
+COM_DOC_TIPOS = tuple(d[1] for d in COM_DOCS)
+
+
+def _com_docs_conteos(ids):
+    """{comision_id: {clave: n}} para la lista (3 consultas, sin traer los archivos)."""
+    out = {i: {} for i in ids}
+    for clave, tipo, _t, _b in COM_DOCS:
+        for k, v in adjuntos.listar_conteos(q, tipo, ids).items():
+            out.setdefault(k, {})[clave] = v
+    return out
+
+
+def _com_docs_vista(cid):
+    docs = []
+    for clave, tipo, titulo, boton in COM_DOCS:
+        arch = _adjuntos_vista(tipo, cid)
+        docs.append({'clave': clave, 'tipo': tipo, 'titulo': titulo, 'boton': boton, 'archivos': arch, 'n': len(arch)})
+    return docs
+
+
 def _com_vista_asesor(c, slug):
     """Lo que ve el asesor: solo su parte. Sin líder, inmobiliaria, adelantos ni total de la comisión."""
     v = {k: c.get(k) for k in ('id', 'codigo', 'asesor_nombre', 'tipo', 'inmueble', 'cliente', 'precio',
@@ -5699,6 +5726,10 @@ def comisiones_lista():
     adj.update({('com_pago', k): v for k, v in adjuntos.listar_conteos(q, 'com_pago', pa_ids).items()})
     for r in rows:
         comisiones.calcular(r, hoy, adj)
+    if gestor:
+        dc = _com_docs_conteos(ids)
+        for r in rows:
+            r['docs'] = dc.get(r['id'], {})
     prox = comisiones.listar_proximos(q, alc)
     # «Pendiente» y «Lo que viene» (José, 28-nov 1:56 PM). Lo que antes era alerta entra en «Pendiente».
     pendiente, viene = comisiones.agenda(rows, prox, hoy, asesor=None if gestor else u['user'])
@@ -5709,7 +5740,9 @@ def comisiones_lista():
     pagadas = [r for r in rows if r.get('estado_clave') == 'pagada']
     filas = {'abiertas': abiertas, 'pagadas': pagadas}.get(t, rows)
     ok = {'cierre': 'Cierre registrado.', 'planilla': 'Planilla guardada.',
-          'proximo': 'Próximo cierre guardado.', 'convertido': 'Cierre registrado: falta que el líder cargue la planilla.'
+          'proximo': 'Próximo cierre guardado.', 'convertido': 'Cierre registrado: falta que el líder cargue la planilla.',
+          'doc_planilla': 'Planilla cargada.', 'doc_transferencia': 'Comprobante de transferencia cargado.',
+          'doc_reserva': 'Documento de reserva cargado.',
           }.get(request.args.get('ok') or '', '')
     return _hdr(render_template(
         'comisiones.html', filas=filas, t=t, n_abiertas=len(abiertas), n_pagadas=len(pagadas), n_todas=len(rows),
@@ -5998,6 +6031,8 @@ def comision_detalle(cid):
     comisiones.calcular(c, _hoy_caracas(), _com_adj(c))
     gestor = _com_gestor(u, c)
     ok = {'planilla': 'Planilla guardada.', 'cobro': 'Cobro registrado.', 'llegada': 'Llegada del efectivo registrada.',
+          'doc_planilla': 'Planilla cargada.', 'doc_transferencia': 'Comprobante de transferencia cargado.',
+          'doc_reserva': 'Documento de reserva cargado.',
           'pago': 'Pago al asesor registrado con su comprobante.', 'cierre': 'Cierre registrado: falta que el líder cargue la planilla.'
           }.get(request.args.get('ok') or '', '')
     err = request.args.get('err') or ''
@@ -6009,6 +6044,8 @@ def comision_detalle(cid):
                titulos=comisiones.TITULO_ALERTA)
     if gestor:
         ctx['adj_planilla'] = [a for a in _adjuntos_vista('comision', cid)]
+        ctx['docs'] = _com_docs_vista(cid)
+        ctx['abierta'] = c.get('estado_clave') != 'pagada'
         ctx['adj_cobro'] = {co['id']: _adjuntos_vista('com_cobro', co['id']) for co in c['cobros']}
         ctx['adj_pago'] = {pa['id']: _adjuntos_vista('com_pago', pa['id']) for pa in c['pagos']}
         return _hdr(render_template('comision.html', c=c, **ctx))
@@ -6168,16 +6205,53 @@ def comision_pago_pagar(cid, pid):
     return redirect(volver + '?ok=pago')
 
 
-@app.get('/comisiones/<int:cid>/adjuntos/<tipo>/<int:rid>/<int:aid>')
+@app.post('/comisiones/<int:cid>/documentos/<clave>')
 @require_login
-def comision_adjunto(cid, tipo, rid, aid):
+def comision_documento(cid, clave):
+    """Botones «Cargar planilla / comprobante de transferencia / documento de reserva» de una operación abierta.
+    Mismos permisos que la planilla: líder del asesor o Presidencia."""
     u = g.user
-    if tipo not in ('comision', 'com_cobro', 'com_pago'):
+    doc = next((d for d in COM_DOCS if d[0] == clave), None)
+    if not doc:
         abort(404)
     c = comisiones.cargar(q, cid)
     if not c:
         abort(404)
-    if tipo == 'comision' and rid != cid:
+    if not _com_gestor(u, c):
+        return _forbidden()
+    f = request.form
+    vol = (f.get('volver') or '').strip()
+    base = '/comisiones?t=' + ('todas' if vol == 'todas' else 'abiertas') if vol in ('abiertas', 'todas') else f'/comisiones/{cid}'
+
+    def _vuelta(**kw):
+        sep = '&' if '?' in base else '?'
+        ancla = f'#com-{cid}' if base.startswith('/comisiones?') else ''
+        return redirect(base + sep + '&'.join(f'{k}={quote(v)}' for k, v in kw.items()) + ancla)
+
+    if not _csrf_ok():
+        return _vuelta(err='La sesión expiró. Vuelve a intentar.')
+    comisiones.calcular(c, _hoy_caracas(), _com_adj(c))
+    if c.get('estado_clave') == 'pagada':
+        return _vuelta(err='Esta operación ya está pagada: solo se cargan documentos en las abiertas.')
+    ferr, archivos = adjuntos.leer_form(request.files.getlist('archivo'))
+    if ferr:
+        return _vuelta(err=ferr)
+    if not archivos:
+        return _vuelta(err=f'Elige el archivo para «{doc[3].replace("Cargar ", "")}».')
+    adjuntos.guardar(q, doc[1], cid, archivos, _com_autor(), now_iso())
+    return _vuelta(ok='doc_' + clave)
+
+
+@app.get('/comisiones/<int:cid>/adjuntos/<tipo>/<int:rid>/<int:aid>')
+@require_login
+def comision_adjunto(cid, tipo, rid, aid):
+    u = g.user
+    if tipo not in ('comision', 'com_cobro', 'com_pago') + COM_DOC_TIPOS:
+        abort(404)
+    c = comisiones.cargar(q, cid)
+    if not c:
+        abort(404)
+    if tipo in ('comision',) + COM_DOC_TIPOS and rid != cid:
         abort(404)
     if tipo == 'com_cobro' and not any(x['id'] == rid for x in c['cobros']):
         abort(404)

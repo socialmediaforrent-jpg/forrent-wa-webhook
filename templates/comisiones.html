@@ -114,7 +114,7 @@
 {% if not filas %}<div class="empty">No hay comisiones en esta lista.</div>{% else %}
 <ul class="com-list">
 {% for c in filas %}
-  <li><a class="com-card est-{{ c.estado_clave }}" href="/comisiones/{{ c.id }}">
+  <li id="com-{{ c.id }}"{% if gestor %} class="com-item-docs"{% endif %}><a class="com-card est-{{ c.estado_clave }}" href="/comisiones/{{ c.id }}">
     <span class="com-l1"><b class="com-cod">{{ c.codigo or 'Sin código' }}</b><span class="com-est">{{ c.estado }}</span></span>
     <span class="com-inm">{{ c.inmueble or '—' }}</span>
     <span class="com-l3">
@@ -123,7 +123,25 @@
       {% if gestor %}<span class="dot">·</span><span>For Rent {{ usd(c.monto_forrent) }}</span>
       {% else %}<span class="dot">·</span><span>Tu comisión {{ usd(c.asesor_total) if c.asesor_total is not none else 'por confirmar' }}</span>{% endif %}
     </span>
-  </a></li>
+  </a>
+  {% if gestor %}
+  {% set ACC = 'application/pdf,image/jpeg,image/png,image/webp,image/gif,.pdf,.jpg,.jpeg,.png,.webp,.gif' %}
+  <div class="com-docs">
+    {% for clave, titulo, boton in [('planilla', 'Planilla', 'Cargar planilla'), ('transferencia', 'Comprobante de transferencia', 'Cargar comprobante de transferencia'), ('reserva', 'Documento de reserva', 'Cargar documento de reserva')] %}
+    {% set n = (c.docs or {}).get(clave, 0) %}
+    <div class="com-doc {{ 'ok' if n else 'falta' }}">
+      <span class="com-doc-est">{{ titulo }}: <b>{{ ('Cargado (' ~ n ~ ')') if n else 'Falta' }}</b></span>
+      {% if c.estado_clave != 'pagada' %}
+      <form method="post" action="/comisiones/{{ c.id }}/documentos/{{ clave }}" enctype="multipart/form-data">
+        <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="volver" value="{{ 'todas' if t == 'todas' else 'abiertas' }}">
+        <label class="btn-sum com-doc-btn">{{ boton }}<input type="file" name="archivo" accept="{{ ACC }}" multiple hidden onchange="if(this.files.length)this.form.submit()"></label>
+      </form>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+  </li>
 {% endfor %}
 </ul>
 {% endif %}
