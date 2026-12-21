@@ -175,3 +175,18 @@ def test_normalizaciones():
     assert aa.wa_numero('+58 412 1234567') == '584121234567'
     assert aa.normalizar_estatus('En conversación') == 'en_conversacion'
     assert aa.normalizar_permiso('Sí') == 'si'
+
+
+def test_pantalla_exclusiva_sin_titulo_ni_pestanas_de_inventario():
+    """José, 20-dic-2026: quitar «Captaciones For Rent» y las pestañas Inmuebles / Venezuela Renace / Construcción de alianzas."""
+    _limpia()
+    for u, titulo in (('ana', 'Mis alianzas por construir'), ('jose', 'Construcción de alianzas')):
+        h = cliente(u).get(URL).get_data(as_text=True)
+        assert '<h1 class="page">Captaciones For Rent</h1>' not in h, u
+        assert 'aria-label="Secciones de Inventario"' not in h, u
+        assert '<a href="/inventario">Inmuebles</a>' not in h, u
+        assert '<a href="/inventario/venezuela-renace">Venezuela Renace</a>' not in h, u
+        assert titulo in h, u
+    # El acceso desde Inventario (Módulos y pestañas de Inmuebles) sigue existiendo.
+    assert f'href="{URL}"' in cliente('ana').get('/modulos').get_data(as_text=True)
+    assert f'href="{URL}"' in cliente('ana').get('/inventario').get_data(as_text=True)

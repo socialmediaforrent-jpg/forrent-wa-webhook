@@ -64,16 +64,11 @@
 </style>
 {% endblock %}
 {% block body %}
-<div class="page-row"><h1 class="page">Captaciones For Rent</h1></div>
+{# José, 20-dic-2026 9:2x PM: sin el título «Captaciones For Rent» ni las pestañas Inmuebles / Venezuela Renace /
+   Construcción de alianzas. Es un submenú exclusivo de «Mis alianzas por construir»; se entra desde Módulos › Inventario. #}
 {% if copia_prueba %}<div class="wz-proto">{{ copia_prueba }}</div>{% endif %}
-<nav class="tabs" aria-label="Secciones de Inventario">
-  <a href="/inventario">Inmuebles</a>
-  <a href="/inventario/venezuela-renace">Venezuela Renace</a>
-  <a href="/inventario/construccion-alianzas" class="on">Construcción de alianzas</a>
-</nav>
-
-<div class="ca-top">
-  <h2 style="margin:0;font-size:18px">{% if admin %}Construcción de alianzas{% else %}Mis alianzas por construir{% endif %}</h2>
+<div class="ca-top" style="margin-top:4px">
+  <h1 class="page" style="margin:0">{% if admin %}Construcción de alianzas{% else %}Mis alianzas por construir{% endif %}</h1>
   {% if admin %}<a class="ca-btn pri" href="/inventario/construccion-alianzas/nueva">+ Asignar oportunidad de alianza</a>{% endif %}
 </div>
 <p class="lead" style="margin-top:0">Asesores externos (colegas) ya palabreados por Mónica, asignados a nuestras asesoras para construir la alianza. Esta cuenta es aparte de las asignaciones de clientes.</p>
