@@ -60,6 +60,7 @@ import passwords
 import portal_lib
 import inmueble_publico as inmueble_publico_lib
 import venezuela_renace
+import alianzas_asignaciones
 import vr_store
 import mensajes
 import portales
@@ -341,6 +342,10 @@ def init_db():
         vr_store.init(q, IS_PG)  # Venezuela Renace: inmuebles, fotos y fichas públicas en la base (aditivas)
     except Exception:
         log.exception('vr_store.init')
+    try:
+        alianzas_asignaciones.init(q, IS_PG)  # Construcción de alianzas: alianza_asignaciones + bitácora (aditivas, aparte de clientes)
+    except Exception:
+        log.exception('alianzas_asignaciones.init')
     try:
         carga.init(q, IS_PG)  # Carga única (PRUEBA): carga_inmuebles/carga_fotos/carga_log (aditivas)
     except Exception:
@@ -1320,6 +1325,10 @@ def _modulos_para(user_or_role):
     # Venezuela Renace (José, 8-dic 6:26 PM): entrada en la lista de submenús de Inventario en Módulos, debajo de
     # «Por revisar (carga)», para todos los roles que entran a Inventario, incluidas las asesoras.
     inv.append(s('Venezuela Renace', '/inventario/venezuela-renace'))
+    # Construcción de alianzas (José, 20-dic-2026): asignaciones de asesores externos a nuestras asesoras, para
+    # construir alianzas. Cuenta aparte de clientes. Admin, líderes y asesoras (no Mercadeo ni Inventario).
+    if role in ('admin', 'lider', 'asesor'):
+        inv.append(s('Construcción de alianzas', '/inventario/construccion-alianzas'))
 
     # Solo el título, del mismo alto que «Clientes de Mi Equipo» (José, 27-nov 11:42 PM).
     cli = [s('Mis Clientes', '/mis-clientes')]
@@ -4198,6 +4207,351 @@ def vr_restaurar(iid):
     return _vr_volver(ok=f"Inmueble {it['codigo']} restaurado.")
 
 
+
+
+# ---------------------------------------------------------------- Inventario › Construcción de alianzas
+# Asignaciones de ASESORES EXTERNOS (colegas individuales) a nuestras asesoras. Cuenta aparte de clientes:
+# tabla propia alianza_asignaciones (alianzas_asignaciones.py). José, 20-dic-2026.
+CA_URL = '/inventario/construccion-alianzas'
+CA_ROLES_VER = ('admin', 'lider', 'asesor')
+
+
+def _ca_admin():
+    """Admin = Presidencia (José y Luz) en su propia sesión. En «Ver como asesora» g.user es la asesora."""
+    return g.user.get('role') == 'admin'
+
+
+def _ca_guard_ver():
+    if g.user.get('role') not in CA_ROLES_VER:
+        return _panel_headers(Response('No tienes acceso a esta sección.\n', 403))
+    return None
+
+
+def _ca_asesoras():
+    """Asesoras de For Rent que pueden recibir oportunidades de alianza: activas, rol asesor/líder y Luz."""
+    out = []
+    for a in portal_lib.asesores_meta():
+        role = a.get('role') or 'asesor'
+        if not (role in ('asesor', 'lider') or a.get('user') == 'luz'):
+            continue
+        if usuarios_inactivos.esta_inactivo(q, a.get('user')):
+            continue
+        out.append({'user': a['user'], 'name': alianzas_asignaciones.NOMBRES_CORTOS.get(a['user']) or a.get('name') or a['user']})
+    orden = alianzas_asignaciones.ORDEN_ASESORAS
+    out.sort(key=lambda a: (orden.index(a['user']) if a['user'] in orden else len(orden), _norm_nombre(a['name'])))
+    return out
+
+
+def _norm_nombre(s):
+    import unicodedata as _u
+    return _u.normalize('NFKD', str(s or '')).encode('ascii', 'ignore').decode().lower()
+
+
+def _ca_nombre_asesora(slug, asesoras=None):
+    for a in (asesoras if asesoras is not None else _ca_asesoras()):
+        if a['user'] == slug:
+            return a['name']
+    meta = portal_lib.asesor_by_user(slug) or {}
+    return alianzas_asignaciones.NOMBRES_CORTOS.get(slug) or meta.get('name') or slug
+
+
+def _ca_fecha(iso):
+    dt = _parse_caracas(iso)
+    if not dt:
+        return ''
+    return f'{dt.day} {MESES_CORTOS[dt.month - 1]} {dt.year}'
+
+
+def _ca_fila(f, asesoras):
+    f = dict(f)
+    f['estatus_label'] = alianzas_asignaciones.ESTATUS_LABEL.get(f.get('estatus'), f.get('estatus'))
+    f['asesora_nombre'] = _ca_nombre_asesora(f.get('asesora_slug'), asesoras)
+    f['fecha'] = _ca_fecha(f.get('asignado_at'))
+    wa = alianzas_asignaciones.wa_numero(f.get('telefono'))
+    f['wa'] = ('https://wa.me/' + wa) if wa else ''
+    f['pendiente'] = f.get('estatus') in alianzas_asignaciones.PENDIENTES
+    f['permiso_label'] = {'si': 'Sí', 'no': 'No'}.get(f.get('permiso_ml') or '', 'Sin definir')
+    return f
+
+
+def _ca_quien():
+    """Quién hace el cambio para la bitácora: el admin real si está en «ver como», si no el usuario."""
+    real = getattr(g, 'real_user', None)
+    if getattr(g, 'view_as', None) and real:
+        return f"{real['user']} (como {g.user['user']})"
+    return g.user['user']
+
+
+def _ca_volver(ok='', err='', extra=''):
+    qs = ('?ok=' + quote(ok)) if ok else (('?err=' + quote(err)) if err else '')
+    if extra:
+        qs += ('&' if qs else '?') + extra
+    return redirect(CA_URL + qs)
+
+
+def _ca_csrf_ok():
+    return portal_lib.csrf_ok(g.user, request.form.get('csrf') or request.headers.get('X-CSRF-Token'))
+
+
+def _ca_puede_tocar(it):
+    return bool(it) and (_ca_admin() or it.get('asesora_slug') == g.user['user'])
+
+
+@app.get(CA_URL, endpoint='inventario_construccion_alianzas')
+@require_login
+def inventario_construccion_alianzas():
+    """Submenú Inventario › Construcción de alianzas. Admin: todas. Asesora (o «ver como»): solo las suyas."""
+    r = _ca_guard_ver()
+    if r:
+        return r
+    admin = _ca_admin()
+    asesoras = _ca_asesoras()
+    f_asesora = (request.args.get('asesora') or '').strip().lower() if admin else ''
+    f_estatus = alianzas_asignaciones.normalizar_estatus(request.args.get('estatus') or '')
+    base = alianzas_asignaciones.listar(q, asesora=None if admin else g.user['user'])
+    cont = alianzas_asignaciones.contadores(base)
+    por_asesora = []
+    if admin:
+        grupos = {}
+        for f in base:
+            grupos.setdefault(f['asesora_slug'], []).append(f)
+        claves = [a['user'] for a in asesoras] + [k for k in grupos if k not in {a['user'] for a in asesoras}]
+        for k in claves:
+            c = alianzas_asignaciones.contadores(grupos.get(k, []))
+            por_asesora.append({'user': k, 'name': _ca_nombre_asesora(k, asesoras), **c})
+    filas = [f for f in base if (not f_asesora or f['asesora_slug'] == f_asesora) and (not f_estatus or f['estatus'] == f_estatus)]
+    # Pendientes por construir primero, luego concretadas y descartadas.
+    orden_e = {'pendiente_contacto': 0, 'contactado': 1, 'en_conversacion': 2, 'alianza_concretada': 3, 'descartado': 4}
+    filas.sort(key=lambda f: orden_e.get(f.get('estatus'), 9))
+    archivadas = alianzas_asignaciones.listar(q, archivados=True) if admin else []
+    return _panel_headers(render_template(
+        'construccion_alianzas.html', admin=admin, asesoras=asesoras,
+        filas=[_ca_fila(f, asesoras) for f in filas], cont=cont, por_asesora=por_asesora,
+        archivadas=[_ca_fila(f, asesoras) for f in archivadas],
+        estatus=alianzas_asignaciones.ESTATUS, f_asesora=f_asesora, f_estatus=f_estatus,
+        csrf=portal_lib.csrf_token(g.user), ok=request.args.get('ok') or '', err=request.args.get('err') or '',
+        ver_como=bool(getattr(g, 'view_as', None))))
+
+
+def _ca_form_render(it=None, f=None, err='', status=200):
+    asesoras = _ca_asesoras()
+    return _panel_headers(render_template(
+        'construccion_alianzas_form.html', it=it, f=f if f is not None else (it or {}), asesoras=asesoras,
+        estatus=alianzas_asignaciones.ESTATUS, csrf=portal_lib.csrf_token(g.user), err=err)), status
+
+
+@app.route(CA_URL + '/nueva', methods=['GET', 'POST'], endpoint='ca_nueva')
+@require_login
+def ca_nueva():
+    r = _ca_guard_ver()
+    if r:
+        return r
+    if not _ca_admin():
+        return _panel_headers(Response('Solo Presidencia puede asignar oportunidades de alianza.\n', 403))
+    if request.method == 'GET':
+        return _ca_form_render(f={'estatus': 'pendiente_contacto', 'asesora_slug': request.args.get('asesora') or ''})
+    if not _ca_csrf_ok():
+        return _ca_form_render(f=request.form, err='La sesión expiró. Recarga la página.', status=400)
+    d, errs = alianzas_asignaciones.limpiar(request.form, alianzas_asignaciones.CAMPOS_ADMIN, _ca_asesoras(), parcial=False)
+    if errs:
+        return _ca_form_render(f=request.form, err=' '.join(errs), status=400)
+    aid = alianzas_asignaciones.crear(q, d, _ca_quien(), origen='portal')
+    return _ca_volver(ok=f"Oportunidad de alianza «{d['nombre']}» asignada a {_ca_nombre_asesora(d['asesora_slug'])}.")
+
+
+@app.route(CA_URL + '/<int:aid>/editar', methods=['GET', 'POST'], endpoint='ca_editar')
+@require_login
+def ca_editar(aid):
+    r = _ca_guard_ver()
+    if r:
+        return r
+    if not _ca_admin():
+        return _panel_headers(Response('Solo Presidencia puede editar todos los datos.\n', 403))
+    it = alianzas_asignaciones.uno(q, aid)
+    if not it:
+        abort(404)
+    if request.method == 'GET':
+        return _ca_form_render(it=it)
+    if not _ca_csrf_ok():
+        return _ca_form_render(it=it, f=request.form, err='La sesión expiró. Recarga la página.', status=400)
+    d, errs = alianzas_asignaciones.limpiar(request.form, alianzas_asignaciones.CAMPOS_ADMIN, _ca_asesoras(), parcial=False)
+    if errs:
+        return _ca_form_render(it=it, f=request.form, err=' '.join(errs), status=400)
+    alianzas_asignaciones.actualizar(q, aid, d, _ca_quien())
+    return _ca_volver(ok='Cambios guardados.')
+
+
+@app.post(CA_URL + '/<int:aid>/seguimiento', endpoint='ca_seguimiento')
+@require_login
+def ca_seguimiento(aid):
+    """La asesora (o admin) actualiza estatus, notas, permiso ML e inmuebles sumados."""
+    r = _ca_guard_ver()
+    if r:
+        return r
+    it = alianzas_asignaciones.uno(q, aid)
+    if not it or int(it.get('archivado') or 0):
+        abort(404)
+    if not _ca_puede_tocar(it):
+        return _panel_headers(Response('Esta asignación es de otra asesora.\n', 403))
+    if not _ca_csrf_ok():
+        return _ca_volver(err='La sesión expiró. Recarga la página.')
+    d, errs = alianzas_asignaciones.limpiar(request.form, alianzas_asignaciones.CAMPOS_ASESORA)
+    if errs:
+        return _ca_volver(err=' '.join(errs))
+    alianzas_asignaciones.actualizar(q, aid, d, _ca_quien())
+    return _ca_volver(ok=f"Seguimiento de «{it['nombre']}» guardado.")
+
+
+@app.route(CA_URL + '/<int:aid>/archivar', methods=['GET', 'POST'], endpoint='ca_archivar')
+@require_login
+def ca_archivar(aid):
+    r = _ca_guard_ver()
+    if r:
+        return r
+    if not _ca_admin():
+        return _panel_headers(Response('Solo Presidencia puede archivar.\n', 403))
+    it = alianzas_asignaciones.uno(q, aid)
+    if not it:
+        abort(404)
+    if request.method == 'GET':
+        return _panel_headers(render_template('construccion_alianzas_archivar.html', it=_ca_fila(it, _ca_asesoras()),
+                                              csrf=portal_lib.csrf_token(g.user)))
+    if not _ca_csrf_ok():
+        return _ca_volver(err='La sesión expiró. Recarga la página.')
+    if request.form.get('eliminar') == '1':
+        alianzas_asignaciones.eliminar(q, aid, _ca_quien())
+        return _ca_volver(ok=f"Asignación «{it['nombre']}» eliminada.")
+    alianzas_asignaciones.archivar(q, aid, _ca_quien())
+    return _ca_volver(ok=f"Asignación «{it['nombre']}» archivada. Puedes restaurarla desde «Archivadas».")
+
+
+@app.post(CA_URL + '/<int:aid>/restaurar', endpoint='ca_restaurar')
+@require_login
+def ca_restaurar(aid):
+    r = _ca_guard_ver()
+    if r:
+        return r
+    if not _ca_admin():
+        return _panel_headers(Response('Solo Presidencia puede restaurar.\n', 403))
+    it = alianzas_asignaciones.uno(q, aid)
+    if not it:
+        abort(404)
+    if not _ca_csrf_ok():
+        return _ca_volver(err='La sesión expiró. Recarga la página.')
+    alianzas_asignaciones.restaurar(q, aid, _ca_quien())
+    return _ca_volver(ok=f"Asignación «{it['nombre']}» restaurada.")
+
+
+# ---- API (Mónica / bots): llave X-Portal-Sync-Key (PORTAL_SYNC_KEY, la de la caja) o sesión de Presidencia.
+def _ca_api_auth():
+    """Devuelve (quien, es_admin, respuesta_error)."""
+    if request.headers.get('X-Portal-Sync-Key'):
+        if not os.environ.get('PORTAL_SYNC_KEY'):
+            return None, False, (jsonify({'error': 'sync deshabilitado'}), 503)
+        if not _sync_key_ok():
+            return None, False, (jsonify({'error': 'no autorizado'}), 401)
+        return 'bot', True, None
+    user = _current_user()
+    if not user:
+        return None, False, (jsonify({'error': 'auth'}), 401)
+    g.user = user
+    if user.get('role') not in CA_ROLES_VER:
+        return None, False, (jsonify({'error': 'sin acceso'}), 403)
+    return _ca_quien(), _ca_admin(), None
+
+
+def _ca_api_json(it, asesoras):
+    f = _ca_fila(it, asesoras)
+    keys = ('id', 'nombre', 'telefono', 'correo', 'inmobiliaria', 'cartera', 'palabreo', 'asesora_slug', 'asesora_nombre',
+            'asignado_at', 'fecha', 'estatus', 'estatus_label', 'notas', 'permiso_ml', 'inmuebles_sumados', 'archivado',
+            'origen', 'wa', 'updated_at', 'updated_por')
+    return {k: f.get(k) for k in keys}
+
+
+def _ca_api_datos():
+    if request.is_json:
+        d = request.get_json(silent=True)
+        return d if isinstance(d, dict) else {}
+    return request.form.to_dict()
+
+
+def _ca_api_csrf_sesion_ok():
+    """Con sesión, las escrituras piden CSRF; con la llave de la caja no hace falta."""
+    if request.headers.get('X-Portal-Sync-Key'):
+        return True
+    d = _ca_api_datos()
+    return portal_lib.csrf_ok(g.user, d.get('csrf') or request.headers.get('X-CSRF-Token'))
+
+
+@app.route('/api/alianza-asignaciones', methods=['GET', 'POST'], endpoint='api_alianza_asignaciones')
+def api_alianza_asignaciones():
+    quien, admin, err = _ca_api_auth()
+    if err:
+        return err
+    asesoras = _ca_asesoras()
+    if request.method == 'GET':
+        est = alianzas_asignaciones.normalizar_estatus(request.args.get('estatus') or '')
+        archiv = (request.args.get('archivadas') or '') in ('1', 'si', 'true') and admin
+        if admin:
+            ase = (request.args.get('asesora') or '').strip()
+            ase = alianzas_asignaciones.resolver_asesora(ase, asesoras) or ase.lower() if ase else None
+        else:
+            ase = g.user['user']
+        filas = alianzas_asignaciones.listar(q, asesora=ase, estatus=est or None, archivados=archiv)
+        base = alianzas_asignaciones.listar(q, asesora=ase, archivados=archiv)
+        return _panel_headers(jsonify({'ok': True, 'admin': admin, 'asignaciones': [_ca_api_json(f, asesoras) for f in filas],
+                                       'contadores': alianzas_asignaciones.contadores(base),
+                                       'estatus': [{'clave': k, 'etiqueta': v} for k, v in alianzas_asignaciones.ESTATUS]}))
+    if not admin:
+        return jsonify({'error': 'solo Presidencia o la llave de la caja pueden asignar'}), 403
+    if not _ca_api_csrf_sesion_ok():
+        return jsonify({'error': 'csrf'}), 400
+    datos = dict(_ca_api_datos())
+    if 'asesora' in datos and 'asesora_slug' not in datos:
+        datos['asesora_slug'] = datos['asesora']
+    d, errs = alianzas_asignaciones.limpiar(datos, alianzas_asignaciones.CAMPOS_ADMIN, asesoras, parcial=False)
+    if errs:
+        return jsonify({'error': ' '.join(errs)}), 400
+    aid = alianzas_asignaciones.crear(q, d, quien, origen='api' if quien == 'bot' else 'portal')
+    return jsonify({'ok': True, 'asignacion': _ca_api_json(alianzas_asignaciones.uno(q, aid), asesoras)}), 201
+
+
+@app.route('/api/alianza-asignaciones/<int:aid>', methods=['GET', 'POST', 'PATCH', 'DELETE'], endpoint='api_alianza_asignacion')
+def api_alianza_asignacion(aid):
+    quien, admin, err = _ca_api_auth()
+    if err:
+        return err
+    asesoras = _ca_asesoras()
+    it = alianzas_asignaciones.uno(q, aid)
+    if not it or (not admin and it.get('asesora_slug') != g.user['user']):
+        return jsonify({'error': 'no encontrada'}), 404
+    if request.method == 'GET':
+        return jsonify({'ok': True, 'asignacion': _ca_api_json(it, asesoras)})
+    if not _ca_api_csrf_sesion_ok():
+        return jsonify({'error': 'csrf'}), 400
+    if request.method == 'DELETE':
+        if not admin:
+            return jsonify({'error': 'solo Presidencia'}), 403
+        if (request.args.get('definitivo') or '') == '1':
+            alianzas_asignaciones.eliminar(q, aid, quien)
+            return jsonify({'ok': True, 'eliminada': aid})
+        alianzas_asignaciones.archivar(q, aid, quien)
+        return jsonify({'ok': True, 'asignacion': _ca_api_json(alianzas_asignaciones.uno(q, aid), asesoras)})
+    datos = dict(_ca_api_datos())
+    if 'asesora' in datos and 'asesora_slug' not in datos:
+        datos['asesora_slug'] = datos['asesora']
+    if admin and str(datos.get('archivado', '')) in ('0', 'false', 'False') and int(it.get('archivado') or 0):
+        alianzas_asignaciones.restaurar(q, aid, quien)
+    if admin and str(datos.get('archivado', '')) in ('1', 'true', 'True'):
+        alianzas_asignaciones.archivar(q, aid, quien)
+    campos = alianzas_asignaciones.CAMPOS_ADMIN if admin else alianzas_asignaciones.CAMPOS_ASESORA
+    if not admin and any(k in datos for k in ('asesora', 'asesora_slug', 'nombre', 'telefono', 'archivado')):
+        return jsonify({'error': 'la asesora solo puede actualizar estatus, notas, permiso ML e inmuebles sumados'}), 403
+    d, errs = alianzas_asignaciones.limpiar(datos, campos, asesoras)
+    if errs:
+        return jsonify({'error': ' '.join(errs)}), 400
+    it = alianzas_asignaciones.actualizar(q, aid, d, quien)
+    return jsonify({'ok': True, 'asignacion': _ca_api_json(alianzas_asignaciones.uno(q, aid), asesoras)})
 @app.get('/inmueble-foto/<int:fid>', endpoint='vr_foto_publica')
 def vr_foto_publica(fid):
     """Fotos de Venezuela Renace guardadas en la base (las mismas que muestra su ficha pública)."""

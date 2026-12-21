@@ -1,0 +1,179 @@
+{% extends 'base.html' %}
+{% set nav='inventario' %}
+{% block title %}Construcción de alianzas · Inventario{% endblock %}
+{% block extra_head %}
+<link rel="stylesheet" href="{{ static_v('inmuebles.css') }}">
+<style>
+.ca-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 12px}
+.ca-kpi{background:#fff;border-radius:14px;padding:10px 12px;box-shadow:0 1px 3px rgba(16,24,40,.08);text-align:center}
+.ca-kpi b{display:block;font-size:22px;line-height:1.1}
+.ca-kpi span{display:block;font-size:12.5px;color:#5b6472;margin-top:2px}
+.ca-kpi.pend b{color:#c94f00}.ca-kpi.conv b{color:#1d4ed8}.ca-kpi.conc b{color:#15803d}
+.ca-desg{width:100%;border-collapse:collapse;background:#fff;border-radius:14px;overflow:hidden;box-shadow:0 1px 3px rgba(16,24,40,.08);margin:0 0 12px}
+.ca-desg th,.ca-desg td{padding:8px 10px;text-align:center;border-bottom:1px solid #eceef2;font-size:13.5px}
+.ca-desg th{background:#faf7f4;font-size:12px;color:#5b6472;text-transform:uppercase}
+.ca-desg td:first-child,.ca-desg th:first-child{text-align:left}
+.ca-desg a{color:inherit;text-decoration:none;font-weight:700}
+.ca-desg-box{margin:0 0 12px}
+.ca-desg-box summary{cursor:pointer;font-weight:700;padding:6px 0;font-size:14px}
+.ca-filtros{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;background:#fff;border-radius:14px;padding:10px 12px;box-shadow:0 1px 3px rgba(16,24,40,.08);margin:0 0 12px}
+.ca-filtros label{display:flex;flex-direction:column;gap:3px;font-size:12.5px;font-weight:600;color:#374151;flex:1 1 150px}
+.ca-filtros select{font:inherit;font-weight:400;padding:8px;border:1px solid #d1d5db;border-radius:10px;background:#fff;min-height:40px}
+.ca-top{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:0 0 10px}
+.ca-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid #d1d5db;background:#fff;color:#111;font:inherit;font-weight:700;font-size:13.5px;padding:8px 14px;border-radius:10px;cursor:pointer;text-decoration:none;min-height:40px}
+.ca-btn.pri{background:var(--naranja);border-color:var(--naranja);color:#fff}
+.ca-btn.del{color:#a3242b;border-color:#f1c0c3}
+.ca-btn.wa{background:#1faa59;border-color:#1faa59;color:#fff}
+.ca-lista{display:grid;gap:8px}
+.ca-item{background:#fff;border-radius:14px;box-shadow:0 1px 3px rgba(16,24,40,.08);overflow:hidden;border-left:4px solid #d1d5db}
+.ca-item.e-pendiente_contacto{border-left-color:#f59e0b}
+.ca-item.e-contactado{border-left-color:#fb923c}
+.ca-item.e-en_conversacion{border-left-color:#3b82f6}
+.ca-item.e-alianza_concretada{border-left-color:#16a34a}
+.ca-item.e-descartado{border-left-color:#9ca3af;opacity:.85}
+.ca-sum{display:flex;align-items:center;gap:10px;padding:10px 12px;cursor:pointer;list-style:none;min-height:64px}
+.ca-sum::-webkit-details-marker{display:none}
+.ca-num{flex:0 0 26px;height:26px;border-radius:50%;background:#fff1e8;color:#c94f00;font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:center}
+.ca-txt{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:4px}
+.ca-nom{font-size:15px;line-height:1.3}
+.ca-sub{font-size:12.5px;color:#6b7280}
+.ca-chev{flex:0 0 auto;color:#8a93a3;font-size:20px;transition:transform .15s}
+.ca-item[open] .ca-chev{transform:rotate(180deg)}
+.ca-badge{display:inline-block;border-radius:99px;padding:2px 9px;font-size:12px;font-weight:700;background:#f3f4f6;color:#374151;align-self:flex-start}
+.ca-badge.e-pendiente_contacto{background:#fef3c7;color:#92400e}
+.ca-badge.e-contactado{background:#ffedd5;color:#9a3412}
+.ca-badge.e-en_conversacion{background:#dbeafe;color:#1e40af}
+.ca-badge.e-alianza_concretada{background:#dcfce7;color:#166534}
+.ca-badge.e-descartado{background:#f3f4f6;color:#4b5563}
+.ca-det{border-top:1px solid #eceef2;padding:10px 12px 12px}
+.ca-det dl{display:grid;grid-template-columns:auto 1fr;gap:5px 12px;margin:0;font-size:14px}
+.ca-det dt{color:#6b7280}
+.ca-det dd{margin:0;overflow-wrap:anywhere;white-space:pre-line}
+.ca-acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.ca-acts form{margin:0}
+.ca-seg{margin-top:12px;background:#faf7f4;border-radius:12px;padding:10px 12px;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ca-seg h3{grid-column:1/-1;margin:0;font-size:14px}
+.ca-seg label{display:flex;flex-direction:column;gap:3px;font-size:12.5px;font-weight:600;color:#374151}
+.ca-seg .wide{grid-column:1/-1}
+.ca-seg select,.ca-seg input,.ca-seg textarea{font:inherit;font-weight:400;padding:8px;border:1px solid #d1d5db;border-radius:10px;background:#fff;min-height:40px;width:100%;box-sizing:border-box}
+.ca-seg .acts{grid-column:1/-1}
+@media(max-width:480px){.ca-seg{grid-template-columns:1fr}.ca-kpi b{font-size:20px}}
+.ca-arch{margin-top:18px;background:#fff;border-radius:14px;padding:6px 12px;box-shadow:0 1px 3px rgba(16,24,40,.08)}
+.ca-arch summary{cursor:pointer;font-weight:700;padding:8px 0}
+.ca-arch .fila{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;border-top:1px solid #eceef2;padding:8px 0;font-size:14px}
+</style>
+{% endblock %}
+{% block body %}
+<div class="page-row"><h1 class="page">Captaciones For Rent</h1></div>
+{% if copia_prueba %}<div class="wz-proto">{{ copia_prueba }}</div>{% endif %}
+<nav class="tabs" aria-label="Secciones de Inventario">
+  <a href="/inventario">Inmuebles</a>
+  <a href="/inventario/venezuela-renace">Venezuela Renace</a>
+  <a href="/inventario/construccion-alianzas" class="on">Construcción de alianzas</a>
+</nav>
+
+<div class="ca-top">
+  <h2 style="margin:0;font-size:18px">{% if admin %}Construcción de alianzas{% else %}Mis alianzas por construir{% endif %}</h2>
+  {% if admin %}<a class="ca-btn pri" href="/inventario/construccion-alianzas/nueva">+ Asignar oportunidad de alianza</a>{% endif %}
+</div>
+<p class="lead" style="margin-top:0">Asesores externos (colegas) ya palabreados por Mónica, asignados a nuestras asesoras para construir la alianza. Esta cuenta es aparte de las asignaciones de clientes.</p>
+
+<div class="ca-kpis" aria-label="Contadores">
+  <div class="ca-kpi pend"><b>{{ cont.pendientes }}</b><span>Pendientes por construir</span></div>
+  <div class="ca-kpi conv"><b>{{ cont.en_conversacion }}</b><span>En conversación</span></div>
+  <div class="ca-kpi conc"><b>{{ cont.alianza_concretada }}</b><span>Concretadas</span></div>
+</div>
+
+{% if admin and por_asesora %}
+<details class="ca-desg-box" open>
+  <summary>Desglose por asesora</summary>
+  <table class="ca-desg">
+    <tr><th>Asesora</th><th>Pendientes</th><th>En conversación</th><th>Concretadas</th><th>Inmuebles sumados</th><th>Total</th></tr>
+    {% for a in por_asesora %}
+    <tr><td><a href="/inventario/construccion-alianzas?asesora={{ a.user }}">{{ a.name }}</a></td><td>{{ a.pendientes }}</td><td>{{ a.en_conversacion }}</td><td>{{ a.alianza_concretada }}</td><td>{{ a.inmuebles_sumados }}</td><td>{{ a.total }}</td></tr>
+    {% endfor %}
+  </table>
+</details>
+{% endif %}
+
+<form class="ca-filtros" method="get" action="/inventario/construccion-alianzas">
+  {% if admin %}
+  <label>Asesora asignada
+    <select name="asesora"><option value="">Todas</option>
+      {% for a in asesoras %}<option value="{{ a.user }}" {{ 'selected' if a.user == f_asesora else '' }}>{{ a.name }}</option>{% endfor %}
+    </select></label>
+  {% endif %}
+  <label>Estatus
+    <select name="estatus"><option value="">Todos</option>
+      {% for k, lab in estatus %}<option value="{{ k }}" {{ 'selected' if k == f_estatus else '' }}>{{ lab }}</option>{% endfor %}
+    </select></label>
+  <button type="submit" class="ca-btn">Filtrar</button>
+  {% if f_asesora or f_estatus %}<a class="ca-btn" href="/inventario/construccion-alianzas">Limpiar</a>{% endif %}
+</form>
+
+{% if not filas %}
+<div class="empty">{% if f_asesora or f_estatus %}No hay asignaciones con estos filtros. <a href="/inventario/construccion-alianzas">Limpiar</a>{% elif admin %}Todavía no hay oportunidades de alianza asignadas.{% else %}Todavía no tienes asesores externos asignados para construir alianzas.{% endif %}</div>
+{% else %}
+<div class="ca-lista">
+  {% for f in filas %}
+  <details class="ca-item e-{{ f.estatus }}" id="ca-{{ f.id }}" {{ 'open' if f.pendiente and not admin else '' }}>
+    <summary class="ca-sum">
+      <span class="ca-num">{{ loop.index }}</span>
+      <span class="ca-txt">
+        <b class="ca-nom">{{ f.nombre }}</b>
+        <span class="ca-sub">{{ f.inmobiliaria or 'Independiente' }}{% if admin %} · {{ f.asesora_nombre }}{% endif %}{% if f.fecha %} · {{ f.fecha }}{% endif %}</span>
+        <span class="ca-badge e-{{ f.estatus }}">{{ f.estatus_label }}</span>
+      </span>
+      <span class="ca-chev" aria-hidden="true">⌄</span>
+    </summary>
+    <div class="ca-det">
+      <dl>
+        <dt>Asesor externo</dt><dd><b>{{ f.nombre }}</b></dd>
+        <dt>Teléfono</dt><dd>{% if f.telefono %}{{ f.telefono }}{% else %}—{% endif %}</dd>
+        {% if f.correo %}<dt>Correo</dt><dd><a href="mailto:{{ f.correo }}">{{ f.correo }}</a></dd>{% endif %}
+        <dt>Inmobiliaria</dt><dd>{{ f.inmobiliaria or 'Independiente' }}</dd>
+        <dt>Cartera / zonas</dt><dd>{{ f.cartera or '—' }}</dd>
+        <dt>Palabreo de Mónica</dt><dd>{{ f.palabreo or '—' }}</dd>
+        <dt>Asesora For Rent</dt><dd>{{ f.asesora_nombre }}</dd>
+        <dt>Asignado</dt><dd>{{ f.fecha or '—' }}</dd>
+        <dt>Estatus</dt><dd><span class="ca-badge e-{{ f.estatus }}">{{ f.estatus_label }}</span></dd>
+        <dt>Notas de seguimiento</dt><dd>{{ f.notas or '—' }}</dd>
+        <dt>Permiso escrito ML</dt><dd>{{ f.permiso_label }}</dd>
+        <dt>Inmuebles sumados</dt><dd>{{ f.inmuebles_sumados if f.inmuebles_sumados is not none else '—' }}</dd>
+      </dl>
+      <div class="ca-acts">
+        {% if f.wa %}<a class="ca-btn wa" href="{{ f.wa }}" target="_blank" rel="noopener">WhatsApp</a>{% endif %}
+        {% if admin %}<a class="ca-btn" href="/inventario/construccion-alianzas/{{ f.id }}/editar">Editar / reasignar</a><a class="ca-btn del" href="/inventario/construccion-alianzas/{{ f.id }}/archivar">Archivar / eliminar</a>{% endif %}
+      </div>
+      <form class="ca-seg" method="post" action="/inventario/construccion-alianzas/{{ f.id }}/seguimiento">
+        <h3>Actualizar seguimiento</h3>
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <label>Estatus
+          <select name="estatus">{% for k, lab in estatus %}<option value="{{ k }}" {{ 'selected' if k == f.estatus else '' }}>{{ lab }}</option>{% endfor %}</select></label>
+        <label>Permiso escrito para Mercado Libre
+          <select name="permiso_ml"><option value="" {{ 'selected' if not f.permiso_ml else '' }}>Sin definir</option><option value="si" {{ 'selected' if f.permiso_ml == 'si' else '' }}>Sí</option><option value="no" {{ 'selected' if f.permiso_ml == 'no' else '' }}>No</option></select></label>
+        <label>Inmuebles sumados
+          <input name="inmuebles_sumados" inputmode="numeric" pattern="[0-9]*" value="{{ f.inmuebles_sumados if f.inmuebles_sumados is not none else '' }}"></label>
+        <label class="wide">Notas de seguimiento
+          <textarea name="notas" rows="3" maxlength="4000">{{ f.notas or '' }}</textarea></label>
+        <div class="acts"><button type="submit" class="ca-btn pri">Guardar seguimiento</button></div>
+      </form>
+    </div>
+  </details>
+  {% endfor %}
+</div>
+{% endif %}
+
+{% if admin and archivadas %}
+<details class="ca-arch">
+  <summary>Archivadas ({{ archivadas|length }})</summary>
+  {% for a in archivadas %}
+  <div class="fila">
+    <span><b>{{ a.nombre }}</b> · {{ a.asesora_nombre }} · {{ a.estatus_label }}</span>
+    <span class="ca-acts" style="margin:0"><form method="post" action="/inventario/construccion-alianzas/{{ a.id }}/restaurar"><input type="hidden" name="csrf" value="{{ csrf }}"><button type="submit" class="ca-btn">Restaurar</button></form>
+    <a class="ca-btn del" href="/inventario/construccion-alianzas/{{ a.id }}/archivar">Eliminar</a></span>
+  </div>
+  {% endfor %}
+</details>
+{% endif %}
+{% endblock %}

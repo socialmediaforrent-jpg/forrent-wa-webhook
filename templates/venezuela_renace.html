@@ -61,6 +61,7 @@
 <nav class="tabs" aria-label="Secciones de Inventario">
   <a href="/inventario">Inmuebles</a>
   <a href="/inventario/venezuela-renace" class="on">Venezuela Renace ({{ d.filas|length }})</a>
+  {% if viewer.role in ('admin', 'lider', 'asesor') %}<a href="/inventario/construccion-alianzas">Construcción de alianzas</a>{% endif %}
 </nav>
 {% if ok %}<p class="alert ok">{{ ok }}</p>{% endif %}
 {% if err %}<p class="alert err" style="background:#fdecec;border-color:#f1c0c3;color:#a3242b">{{ err }}</p>{% endif %}
